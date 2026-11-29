@@ -32,6 +32,7 @@ namespace StreamCache
 {
     bool Get(const Track& t, std::string& url);
     void Put(const Track& t, const std::string& url);
+    void Drop(const Track& t);  // the cached URL didn't play
     // Resolve in the background if not cached yet (deduplicated).
     void Prefetch(Provider* p, const Track& t);
     std::string ResolveCached(Provider* p, const Track& t);  // blocking

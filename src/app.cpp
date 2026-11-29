@@ -49,8 +49,10 @@ void App::Init(HWND h, ID3D11Device* device)
     settings.provider = std::clamp(settings.provider, 0, 2);
 
     audio.onEnded = [this] { OnEnded(); };
-    audio.onError = [this](const std::string& m) { OnFailed(m); };
+    audio.onError = [this](const std::string& m) { OnPlaybackError(m); };
     audio.onStarted = [this] { if (backend == Backend::Vlc) { loading = false; consecutiveFailures = 0; } };
+    appliedFx = settings.fx;
+    audio.SetEffects(appliedFx);  // before Init: the first libVLC instance is built with them
     audio.Init();
     audio.SetVolume(volume);
 
@@ -210,6 +212,7 @@ void App::StartTrack(const Track& t, bool automatic)
     playing = true;
     playStart = NowSeconds();
     startedAutomatically = automatic;
+    retriedStream = false;
     trackChangedAt = NowSeconds();
     spotifyAdvanced = false;
     seekDragging = false;
@@ -302,6 +305,29 @@ void App::OnEnded()
     consecutiveFailures = 0;
     if (settings.autoplay || lib.repeat == RepeatMode::One) Next(true);
     else { playing = false; media.SetPlaying(false); }
+}
+
+void App::OnPlaybackError(const std::string& msg)
+{
+    // A stream URL can go stale or be refused; get a fresh one another way once before giving up.
+    if (backend != Backend::Vlc || !hasNow || now.source == "Local" || now.openUri.empty() || retriedStream) { OnFailed(msg); return; }
+    retriedStream = true;
+    loading = true;
+    StreamCache::Drop(now);
+    unsigned gen = playGen;
+    Track t = now;
+    Log("Retrying through yt-dlp: " + t.openUri);
+    Tasks::Run([this, gen, t, msg] {
+        std::string u;
+        try { u = Dlp::StreamUrl(t.openUri); }
+        catch (const std::exception& e) { Log(std::string("yt-dlp retry: ") + e.what()); }
+        Ui::Post([this, gen, t, u, msg] {
+            if (gen != playGen) return;
+            if (u.empty()) { OnFailed(msg); return; }
+            StreamCache::Put(t, u);
+            audio.Play(u);
+        });
+    });
 }
 
 void App::OnFailed(const std::string& msg)
@@ -750,6 +776,9 @@ void App::Frame()
     Textures::BeginFrame();
     UI::BeginFrame();
     UI::MotionBlurEnabled = settings.motionBlur;
+    // Effects apply live; the settings file is written once the edit is finished.
+    if (!(settings.fx == appliedFx)) { appliedFx = settings.fx; audio.SetEffects(appliedFx); }
+    if (fxChangedAt > 0 && NowSeconds() - fxChangedAt > 0.4 && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) { fxChangedAt = 0; settings.Save(); }
     { static int frames = 0; if (++frames == 240) LogMemory("running (4 s)"); }
     titleItems.clear();
     ImGuiIO& io = ImGui::GetIO();
@@ -1602,6 +1631,120 @@ static bool SettingRow(const char* label, const char* help, bool* v)
     return changed;
 }
 
+static bool SliderRow(const char* label, float* v, float lo, float hi, float step, std::string (*fmt)(float))
+{
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    float w = ImGui::GetContentRegionAvail().x;
+    float rh = S(38), sw = S(190);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddText(Regular, S(14.5f), ImVec2(p.x, p.y + S(10)), White(0.95f), label);
+    std::string val = fmt(*v);
+    float vw = TextWidth(Semibold, S(13), val);
+    dl->AddText(Semibold, S(13), ImVec2(p.x + w - sw - S(14) - vw, p.y + S(11)), White(0.6f), val.c_str());
+    ImGui::SetCursorScreenPos(ImVec2(p.x + w - sw, p.y + (rh - S(20)) * 0.5f));
+    float t = (*v - lo) / (hi - lo);
+    ImGui::PushID(label);
+    bool changed = false;
+    if (VolumeSlider("##s", &t, sw))
+    {
+        float nv = std::clamp(std::round((lo + t * (hi - lo)) / step) * step, lo, hi);
+        if (nv != *v) { *v = nv; changed = true; }
+    }
+    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && lo < 0 && hi > 0) { *v = 0; changed = true; }
+    ImGui::PopID();
+    ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + rh));
+    ImGui::Dummy(ImVec2(w, 0));
+    return changed;
+}
+
+static std::string FmtDb(float v)
+{
+    char b[16];
+    if (std::fabs(v) < 0.05f) return "0 dB";
+    snprintf(b, sizeof b, "%+.0f dB", v);
+    return b;
+}
+
+static std::string FmtPercent(float v)
+{
+    return std::to_string((int)std::lround(v * 100)) + " %";
+}
+
+// Label (and help) on the left, the caller's control on the right.
+static ImVec2 RowStart(const char* label, const char* help, float controlW, float controlH, float& rowH)
+{
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    float w = ImGui::GetContentRegionAvail().x;
+    rowH = help ? S(50) : S(40);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddText(Regular, S(14.5f), ImVec2(p.x, p.y + (help ? S(6) : S(11))), White(0.95f), label);
+    if (help) dl->AddText(Regular, S(12.5f), ImVec2(p.x, p.y + S(27)), White(0.5f), help);
+    ImGui::SetCursorScreenPos(ImVec2(p.x + w - controlW, p.y + (rowH - controlH) * 0.5f));
+    return p;
+}
+
+static void RowEnd(ImVec2 p, float rowH)
+{
+    ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + rowH));
+    ImGui::Dummy(ImVec2(ImGui::GetContentRegionAvail().x, 0));
+}
+
+void App::DrawSoundSettings()
+{
+    AudioFx before = settings.fx;
+    AudioFx& fx = settings.fx;
+
+    // Equalizer preset
+    static std::vector<std::string> presets = [] {
+        std::vector<std::string> v = { "None" };
+        for (auto& n : AudioFx::PresetNames()) v.push_back(n);
+        return v;
+    }();
+    fx.eqPreset = std::clamp(fx.eqPreset, 0, (int)presets.size() - 1);
+    float rh;
+    float cw = S(190);
+    ImVec2 p = RowStart("Equalizer", nullptr, cw, ImGui::GetFrameHeight(), rh);
+    ImGui::SetNextItemWidth(cw);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, S(8));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, S(10));
+    if (ImGui::BeginCombo("##eqpreset", presets[fx.eqPreset].c_str(), ImGuiComboFlags_HeightLarge))
+    {
+        for (int i = 0; i < (int)presets.size(); i++)
+            if (ImGui::Selectable(presets[i].c_str(), i == fx.eqPreset)) fx.eqPreset = i;
+        ImGui::EndCombo();
+    }
+    ImGui::PopStyleVar(2);
+    RowEnd(p, rh);
+
+    SliderRow("Bass", &fx.bass, -12, 12, 1, FmtDb);
+    SliderRow("Treble", &fx.treble, -12, 12, 1, FmtDb);
+
+    SettingRow("3D surround", "Wider, roomier stereo. Best with headphones", &fx.surround);
+    if (fx.surround) SliderRow("Surround width", &fx.surroundAmount, 0.f, 1.f, 0.05f, FmtPercent);
+
+    // Room reverb
+    static const char* rooms[] = { "Off", "Small room", "Concert hall" };
+    float pw = S(6);
+    for (auto r : rooms) pw += Semibold->CalcTextSizeA(S(13.5f), FLT_MAX, 0, r).x + S(30);
+    p = RowStart("Room", "Adds the echo of a real space", pw, S(32), rh);
+    if (int pick = PillGroup("##room", rooms, nullptr, 3, fx.room, S(32)); pick >= 0) fx.room = pick;
+    RowEnd(p, rh);
+
+    SettingRow("Volume leveling", "Keeps loud and quiet songs at a similar volume", &fx.leveling);
+    SettingRow("Night mode", "Softens loud peaks so you can listen quietly", &fx.night);
+
+    p = RowStart("Spatial sound", "Dolby Atmos or Windows Sonic for headphones, set up in Windows", S(96), S(34), rh);
+    if (Button("Open", false, S(96))) OpenInShell("ms-settings:sound");
+    RowEnd(p, rh);
+
+    ImGui::PushTextWrapPos(0);
+    ImGui::TextDisabled("Effects don't apply to songs played through Spotify.");
+    ImGui::PopTextWrapPos();
+    if (!(fx == AudioFx{}) && ImGui::SmallButton("Reset sound")) fx = AudioFx{};
+
+    if (!(fx == before)) fxChangedAt = NowSeconds();
+}
+
 static void ModalBackground()
 {
     // Drawn by hand so the dialog gets a real soft shadow and a glass edge.
@@ -1646,6 +1789,9 @@ void App::DrawSettings()
     SectionTitle("PLAYBACK");
     save |= SettingRow("Autoplay", "Play the next song in the queue automatically", &settings.autoplay);
     save |= SettingRow("Remember volume", nullptr, &settings.rememberVolume);
+
+    SectionTitle("SOUND");
+    DrawSoundSettings();
 
     SectionTitle("LOOK");
     save |= SettingRow("Ambient glow", "Soft light from the cover art behind the window", &settings.ambientGlow);

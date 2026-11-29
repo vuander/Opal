@@ -132,6 +132,11 @@ private:
     double playStart = 0;
     bool startedAutomatically = false;
     int consecutiveFailures = 0;
+    AudioFx appliedFx;            // what the audio engine runs with (settings.fx is applied shortly after edits)
+    double fxChangedAt = 0;
+    bool retriedStream = false;  // one fresh resolve (via yt-dlp) after a VLC error
+    void OnPlaybackError(const std::string& msg);
+    void DrawSoundSettings();
     float volume = 0.8f, volumeBeforeMute = 0.8f;
     bool volumePending = false;
     double volumeChangedAt = 0;

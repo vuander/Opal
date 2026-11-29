@@ -29,6 +29,18 @@ Settings Settings::Load()
     s.windowW = j.value("windowW", s.windowW);
     s.windowH = j.value("windowH", s.windowH);
     s.maximized = j.value("maximized", s.maximized);
+    if (auto f = j.find("sound"); f != j.end() && f->is_object())
+    {
+        AudioFx& x = s.fx;
+        x.eqPreset = std::max(0, f->value("eqPreset", x.eqPreset));
+        x.bass = std::clamp(f->value("bass", x.bass), -12.f, 12.f);
+        x.treble = std::clamp(f->value("treble", x.treble), -12.f, 12.f);
+        x.surround = f->value("surround", x.surround);
+        x.surroundAmount = std::clamp(f->value("surroundAmount", x.surroundAmount), 0.f, 1.f);
+        x.room = std::clamp(f->value("room", x.room), 0, 2);
+        x.leveling = f->value("leveling", x.leveling);
+        x.night = f->value("night", x.night);
+    }
     return s;
 }
 
@@ -39,6 +51,8 @@ void Settings::Save() const
         {"rememberVolume", rememberVolume}, {"transparency", transparency}, {"motionBlur", motionBlur}, {"volume", volume},
         {"spotifyClientId", spotifyClientId}, {"provider", provider},
         {"windowW", windowW}, {"windowH", windowH}, {"maximized", maximized},
+        {"sound", {{"eqPreset", fx.eqPreset}, {"bass", fx.bass}, {"treble", fx.treble}, {"surround", fx.surround},
+                   {"surroundAmount", fx.surroundAmount}, {"room", fx.room}, {"leveling", fx.leveling}, {"night", fx.night}}},
     };
     WriteFileAtomic(SettingsPath(), j.dump(2));
 }

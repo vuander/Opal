@@ -83,6 +83,12 @@ void StreamCache::Put(const Track& t, const std::string& url)
     g_cache[t.Key()] = { url, NowSeconds() + TtlFor(t) };
 }
 
+void StreamCache::Drop(const Track& t)
+{
+    std::lock_guard lock(g_cacheMutex);
+    g_cache.erase(t.Key());
+}
+
 std::string StreamCache::ResolveCached(Provider* p, const Track& t)
 {
     std::string url;
