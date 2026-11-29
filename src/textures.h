@@ -1,6 +1,7 @@
 #pragma once
 #include <imgui.h>
 #include <string>
+#include <vector>
 
 struct ID3D11Device;
 
@@ -18,6 +19,8 @@ namespace Textures
     ImTextureID GetBlurred(const std::string& url);
     // Average color of the art (for the accent), false while unknown.
     bool AverageColor(const std::string& url, ImVec4& out);
+    // 16x16 grid of the art's colors (row-major, top-left first), for the ambient light. False while unknown.
+    bool ColorGrid(const std::string& url, std::vector<ImVec4>& out);
     // Upload a texture generated in code (UI thread). RGBA8, owned by the cache until shutdown.
     ImTextureID CreateStatic(int w, int h, const unsigned char* rgba);
     // The app icon embedded in the exe (resource 1), at a given pixel size.

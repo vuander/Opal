@@ -9,7 +9,7 @@ struct Settings
 {
     bool autoplay = true;
     bool launchSpotify = true;    // fallback: open the Spotify app if the built-in player can't start
-    bool ambientGlow = true;
+    bool ambientGlow = true;      // Ambilight-style light around the cover
     bool rememberVolume = true;
     bool transparency = true;     // Windows 11 acrylic behind the window
     bool motionBlur = true;       // blur lists while they scroll fast

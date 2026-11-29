@@ -872,16 +872,58 @@ void App::DrawBackground()
     ImVec2 a = vp->Pos, b(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y);
     bg->AddRectFilled(a, b, Col(0.06f, 0.06f, 0.08f, settings.transparency ? 0.55f : 1.f));
 
-    // Ambient glow: a tiny pre-blurred cover stretched over the window. Costs nothing per frame.
-    float glow = Anim("##glow", settings.ambientGlow && hasNow ? 1.f : 0.f, 3.f);
-    if (glow > 0.01f && !artShown.empty())
+}
+
+// Ambilight: light leaving each edge of the cover in the color of the art at that spot, fading out.
+// Built from gradient quads on the background layer, so it sits under all the UI.
+static ImVec4 GridAt(const std::vector<ImVec4>& g, float u, float v)
+{
+    float x = std::clamp(u * 16 - 0.5f, 0.f, 15.f), y = std::clamp(v * 16 - 0.5f, 0.f, 15.f);
+    int x0 = (int)x, y0 = (int)y, x1 = std::min(x0 + 1, 15), y1 = std::min(y0 + 1, 15);
+    float fx = x - x0, fy = y - y0;
+    auto at = [&](int xx, int yy) { return g[yy * 16 + xx]; };
+    auto lerp = [](ImVec4 a, ImVec4 b, float t) { return ImVec4(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, 1); };
+    ImVec4 c = lerp(lerp(at(x0, y0), at(x1, y0), fx), lerp(at(x0, y1), at(x1, y1), fx), fy);
+    // a bit more saturated and bright than the art, like light rather than paint
+    float l = c.x * 0.299f + c.y * 0.587f + c.z * 0.114f;
+    auto sat = [&](float ch) { return std::max(0.f, l + (ch - l) * 1.5f); };
+    ImVec4 o(sat(c.x), sat(c.y), sat(c.z), 1);
+    // Lift dark colors to a visible brightness while keeping their hue (light from a dark edge is still light).
+    float m = std::max({ o.x, o.y, o.z });
+    float chroma = m > 0.015f ? (m - std::min({ o.x, o.y, o.z })) / m : 0.f;  // 0 = grey, 1 = pure hue
+    float k = m > 0.015f ? 1.f + (std::clamp(0.8f / m, 1.f, 5.f) - 1.f) * std::clamp(chroma * 1.6f, 0.f, 1.f) : 1.f;
+    return ImVec4(std::min(o.x * k, 1.f), std::min(o.y * k, 1.f), std::min(o.z * k, 1.f), 1);
+}
+
+static void DrawAmbilight(ImDrawList* dl, ImVec2 a0, ImVec2 a1, const std::vector<ImVec4>& grid, float alpha)
+{
+    if (grid.size() != 256 || alpha <= 0.01f) return;
+    const int N = 12;
+    float inset = S(6);
+    ImVec2 i0(a0.x + inset, a0.y + inset), i1(a1.x - inset, a1.y - inset);
+    float w = i1.x - i0.x, h = i1.y - i0.y;
+    auto col = [&](float u, float v, float a) { ImVec4 c = GridAt(grid, u, v); return ImGui::ColorConvertFloat4ToU32(ImVec4(c.x, c.y, c.z, a)); };
+    // Three layers (short and bright, medium, long and faint) add up to a soft, light-like falloff.
+    const float spreads[3] = { S(56), S(140), S(280) }, strengths[3] = { 0.55f, 0.30f, 0.14f };
+    const float e = 0.04f;  // sample just inside the art's edge
+    for (int L = 0; L < 3; L++)
     {
-        float fade = EaseOut((float)(NowSeconds() - artChangedAt) / 0.8f);
-        ImTextureID prev = Textures::GetBlurred(artPrev), cur = Textures::GetBlurred(artShown);
-        ImVec2 uv0(0.12f, 0.12f), uv1(0.88f, 0.88f);
-        if (prev && fade < 1.f) bg->AddImage(ImTextureRef(prev), a, b, uv0, uv1, White(0.55f * glow * (1.f - fade)));
-        if (cur) bg->AddImage(ImTextureRef(cur), a, b, uv0, uv1, White(0.55f * glow * fade));
-        bg->AddRectFilledMultiColor(a, b, Col(0, 0, 0, 0.15f), Col(0, 0, 0, 0.15f), Col(0, 0, 0, 0.55f), Col(0, 0, 0, 0.55f));
+        float sp = spreads[L], k = strengths[L] * alpha;
+        for (int i = 0; i < N; i++)
+        {
+            float t0 = (float)i / N, t1 = (float)(i + 1) / N;
+            float x0 = i0.x + w * t0, x1 = i0.x + w * t1, y0 = i0.y + h * t0, y1 = i0.y + h * t1;
+            // top, bottom, left, right (corner colors: upper-left, upper-right, lower-right, lower-left)
+            dl->AddRectFilledMultiColor(ImVec2(x0, i0.y - sp), ImVec2(x1, i0.y), col(t0, e, 0), col(t1, e, 0), col(t1, e, k), col(t0, e, k));
+            dl->AddRectFilledMultiColor(ImVec2(x0, i1.y), ImVec2(x1, i1.y + sp), col(t0, 1 - e, k), col(t1, 1 - e, k), col(t1, 1 - e, 0), col(t0, 1 - e, 0));
+            dl->AddRectFilledMultiColor(ImVec2(i0.x - sp, y0), ImVec2(i0.x, y1), col(e, t0, 0), col(e, t0, k), col(e, t1, k), col(e, t1, 0));
+            dl->AddRectFilledMultiColor(ImVec2(i1.x, y0), ImVec2(i1.x + sp, y1), col(1 - e, t0, k), col(1 - e, t0, 0), col(1 - e, t1, 0), col(1 - e, t1, k));
+        }
+        // corners
+        dl->AddRectFilledMultiColor(ImVec2(i0.x - sp, i0.y - sp), i0, col(e, e, 0), col(e, e, 0), col(e, e, k), col(e, e, 0));
+        dl->AddRectFilledMultiColor(ImVec2(i1.x, i0.y - sp), ImVec2(i1.x + sp, i0.y), col(1 - e, e, 0), col(1 - e, e, 0), col(1 - e, e, 0), col(1 - e, e, k));
+        dl->AddRectFilledMultiColor(i1, ImVec2(i1.x + sp, i1.y + sp), col(1 - e, 1 - e, k), col(1 - e, 1 - e, 0), col(1 - e, 1 - e, 0), col(1 - e, 1 - e, 0));
+        dl->AddRectFilledMultiColor(ImVec2(i0.x - sp, i1.y), ImVec2(i0.x, i1.y + sp), col(e, 1 - e, 0), col(e, 1 - e, k), col(e, 1 - e, 0), col(e, 1 - e, 0));
     }
 }
 
@@ -1344,8 +1386,17 @@ void App::DrawTrackList(const char* id, const std::vector<Track>& tracks, int co
             ImVec2 r0(rp.x + S(2) * press, rp.y + S(1) * press), r1(rp.x + rw - S(2) * press, rp.y + rowH - S(1) * press);
             if (isCurrent)
             {
-                dl->AddRectFilled(r0, r1, AccentCol(0.12f), S(12));
-                dl->AddRectFilled(ImVec2(r0.x, r0.y + S(16)), ImVec2(r0.x + S(3), r1.y - S(16)), AccentCol(1.f), S(2));  // accent marker
+                // accent tint that fades out towards the right (rounded rect, alpha shaded per vertex)
+                int v0 = dl->VtxBuffer.Size;
+                dl->AddRectFilled(r0, r1, AccentCol(1.f), S(12));
+                for (int v = v0; v < dl->VtxBuffer.Size; v++)
+                {
+                    ImDrawVert& vx = dl->VtxBuffer[v];
+                    float t = std::clamp((vx.pos.x - r0.x) / std::max(1.f, r1.x - r0.x), 0.f, 1.f);
+                    float k = 0.20f * (1.f - t) * (1.f - t);
+                    ImU32 a = (vx.col >> IM_COL32_A_SHIFT) & 0xFF;
+                    vx.col = (vx.col & ~IM_COL32_A_MASK) | ((ImU32)(a * k) << IM_COL32_A_SHIFT);
+                }
             }
             if (hv > 0.01f) dl->AddRectFilled(r0, r1, White(0.06f * hv), S(12));
 
@@ -1513,6 +1564,15 @@ void App::DrawNowPlaying(float x, float y, float w, float h)
     ImVec2 a0(cx - side * 0.5f, top + (art - side) * 0.5f), a1(a0.x + side, a0.y + side);
     // two-layer shadow: wide accent-colored glow + tight dark contact shadow
     float lift = Anim("##artlift", playing ? 1.f : 0.f, 6.f);
+    // Ambient light around the cover (crossfades with the art, dims a little when paused)
+    float glow = Anim("##glow", settings.ambientGlow && hasNow ? 1.f : 0.f, 3.f) * (0.7f + 0.3f * lift);
+    if (glow > 0.01f)
+    {
+        ImDrawList* bgl = ImGui::GetBackgroundDrawList();
+        std::vector<ImVec4> grid;
+        if (fade < 1.f && Textures::ColorGrid(artPrev, grid)) DrawAmbilight(bgl, a0, a1, grid, glow * (1.f - fade));
+        if (Textures::ColorGrid(artShown, grid)) DrawAmbilight(bgl, a0, a1, grid, glow * fade);
+    }
     Shadow(dl, a0, a1, S(18), Col(0, 0, 0, 0.30f), ImVec2(0, S(6) + S(2) * lift));
     ImTextureID prevTex = artPrev.empty() ? ImTextureID{} : Textures::Get(artPrev, 512);
     ImTextureID curTex = artShown.empty() ? ImTextureID{} : Textures::Get(artShown, 512);
@@ -1790,7 +1850,7 @@ void App::DrawSettings()
     DrawSoundSettings();
 
     SectionTitle("LOOK");
-    save |= SettingRow("Ambient glow", "Soft light from the cover art behind the window", &settings.ambientGlow);
+    save |= SettingRow("Ambient light", "Glow around the cover in its own colors, like Ambilight", &settings.ambientGlow);
     save |= SettingRow("Transparent window", "Windows 11 acrylic behind Opal", &settings.transparency);
     save |= SettingRow("Motion blur", "Lists blur slightly while they scroll fast, like a camera", &settings.motionBlur);
 

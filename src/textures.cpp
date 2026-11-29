@@ -24,6 +24,7 @@ struct Entry
     ID3D11ShaderResourceView* srv = nullptr;
     ImVec4 avg{ 0, 0, 0, 0 };
     bool hasAvg = false;
+    std::vector<ImVec4> grid;  // 16x16, blurred entries only
     uint64_t lastUsed = 0;
 };
 
@@ -175,6 +176,7 @@ void Load(std::string key, std::string url, int size, bool blur)
         ok = r.ok() && DecodeBytes(r.body, blur ? 64 : size, img);
     }
     ImVec4 avg{};
+    std::vector<ImVec4> grid;
     ID3D11ShaderResourceView* srv = nullptr;
     if (ok)
     {
@@ -186,6 +188,19 @@ void Load(std::string key, std::string url, int size, bool blur)
             double n = img.rgba.size() / 4.0 * 255.0;
             avg = ImVec4((float)(s[0] / n), (float)(s[1] / n), (float)(s[2] / n), 1);
             BoxBlur(img, 6, 3);
+            // 16x16 block averages of the blurred art
+            grid.assign(256, ImVec4(0, 0, 0, 1));
+            int bw = std::max(1, img.w / 16), bh = std::max(1, img.h / 16);
+            for (int gy = 0; gy < 16; gy++)
+                for (int gx = 0; gx < 16; gx++)
+                {
+                    double s2[3] = { 0, 0, 0 };
+                    int n2 = 0;
+                    for (int y = gy * bh; y < std::min(img.h, (gy + 1) * bh); y++)
+                        for (int x = gx * bw; x < std::min(img.w, (gx + 1) * bw); x++, n2++)
+                            for (int c = 0; c < 3; c++) s2[c] += img.rgba[((size_t)y * img.w + x) * 4 + c];
+                    if (n2) grid[gy * 16 + gx] = ImVec4((float)(s2[0] / n2 / 255), (float)(s2[1] / n2 / 255), (float)(s2[2] / n2 / 255), 1);
+                }
         }
         srv = Upload(img);
     }
@@ -193,7 +208,7 @@ void Load(std::string key, std::string url, int size, bool blur)
     auto& e = g_entries[key];
     e.srv = srv;
     e.state = srv ? State::Ready : State::Failed;
-    if (blur && ok) { e.avg = avg; e.hasAvg = true; }
+    if (blur && ok) { e.avg = avg; e.hasAvg = true; e.grid = std::move(grid); }
 }
 
 Entry* Request(const std::string& url, int size, bool blur)
@@ -301,5 +316,15 @@ bool Textures::AverageColor(const std::string& url, ImVec4& out)
     auto* e = Request(url, 64, true);
     if (!e->hasAvg) return false;
     out = e->avg;
+    return true;
+}
+
+bool Textures::ColorGrid(const std::string& url, std::vector<ImVec4>& out)
+{
+    if (url.empty()) return false;
+    std::lock_guard lock(g_mutex);
+    auto* e = Request(url, 64, true);
+    if (e->grid.size() != 256) return false;
+    out = e->grid;
     return true;
 }
