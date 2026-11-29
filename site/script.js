@@ -50,33 +50,3 @@ async function loadRelease() {
   }
 }
 loadRelease();
-
-// ---- apparition au défilement
-const io = new IntersectionObserver(entries => {
-  for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
-}, { threshold: 0.12, rootMargin: "0px 0px -40px 0px" });
-document.querySelectorAll(".reveal").forEach((el, i) => {
-  el.style.transitionDelay = `${(i % 3) * 70}ms`;
-  io.observe(el);
-});
-
-// ---- reflet qui suit la souris sur les cartes
-document.querySelectorAll(".card").forEach(card => {
-  card.addEventListener("pointermove", e => {
-    const r = card.getBoundingClientRect();
-    card.style.setProperty("--mx", `${e.clientX - r.left}px`);
-    card.style.setProperty("--my", `${e.clientY - r.top}px`);
-  });
-});
-
-// ---- légère inclinaison de l'aperçu de l'app selon la souris
-const mock = document.querySelector(".mock");
-const wrap = document.querySelector(".mock-wrap");
-if (mock && wrap && matchMedia("(pointer: fine)").matches && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-  wrap.addEventListener("pointermove", e => {
-    const r = wrap.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
-    mock.style.transform = `rotateY(${x * 8 - 3}deg) rotateX(${-y * 6 + 1}deg)`;
-  });
-  wrap.addEventListener("pointerleave", () => (mock.style.transform = ""));
-}
