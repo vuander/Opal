@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Opal — Le lecteur de musique fluide pour Windows</title>
-  <meta name="description" content="Opal est un lecteur de musique gratuit et open source pour Windows : YouTube Music, SoundCloud, Spotify et tes fichiers locaux, dans une interface en verre ultra fluide qui consomme très peu de mémoire.">
+  <title>Opal — Lecteur de musique pour Windows</title>
+  <meta name="description" content="Opal est un lecteur de musique gratuit et open source pour Windows : YouTube Music, SoundCloud, Spotify et tes fichiers locaux dans un lecteur rapide et léger.">
   <meta name="theme-color" content="#0b0b12">
-  <meta property="og:title" content="Opal — Le lecteur de musique fluide pour Windows">
+  <meta property="og:title" content="Opal — Lecteur de musique pour Windows">
   <meta property="og:description" content="Gratuit, open source, léger. YouTube Music, SoundCloud, Spotify et fichiers locaux.">
   <meta property="og:image" content="assets/opal.png">
   <link rel="icon" href="assets/favicon.ico">
@@ -14,8 +14,6 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="aura" aria-hidden="true"><span></span><span></span><span></span></div>
-
   <header class="nav">
     <a class="brand" href="#top" aria-label="Opal, accueil">
       <img src="assets/opal.png" alt="" width="28" height="28">
@@ -23,7 +21,6 @@
     </a>
     <nav class="links" aria-label="Sections">
       <a href="#features">Fonctionnalités</a>
-      <a href="#light">Léger</a>
       <a href="#faq">FAQ</a>
     </nav>
     <div class="nav-actions">
@@ -38,10 +35,10 @@
   <main id="top">
     <!-- ============================================================ hero -->
     <section class="hero">
-      <div class="hero-copy reveal">
-        <p class="eyebrow"><span class="dot"></span> Gratuit · Open source · Windows 10 &amp; 11</p>
-        <h1>Ta musique,<br><span class="opal-text">fluide comme du verre.</span></h1>
-        <p class="lead">YouTube Music, SoundCloud, Spotify et tes fichiers locaux réunis dans un lecteur qui démarre en un instant, change de morceau sans attendre et ne pèse presque rien.</p>
+      <div class="hero-copy">
+        <p class="eyebrow">Gratuit · Open source · Windows 10 et 11</p>
+        <h1>Ta musique,<br>sans attendre.</h1>
+        <p class="lead">YouTube Music, SoundCloud, Spotify et tes fichiers dans un seul lecteur, rapide et léger.</p>
         <div class="cta">
           <a class="btn primary big" data-download href="#download">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5 10 4.5v7H3v-6Zm8-1.1L21 3v8.5H11V4.4ZM3 12.5h7v7l-7-1v-6Zm8 0h10V21l-10-1.4v-7.1Z"/></svg>
@@ -53,7 +50,7 @@
       </div>
 
       <!-- recreated app preview (pure HTML/CSS, neutral covers) -->
-      <div class="mock-wrap reveal" aria-label="Aperçu de l'interface d'Opal">
+      <div class="mock-wrap" aria-label="Aperçu de l'interface d'Opal">
         <div class="mock">
           <div class="mock-title">
             <img src="assets/opal.png" alt="" width="16" height="16"><b>Opal</b>
@@ -66,7 +63,7 @@
                 <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>lofi pour travailler…</div>
                 <ul class="rows">
                   <li><i class="c c1"></i><div><b>Pluie sur Kyoto</b><small>Hanae · YouTube Music</small></div><time>3:12</time></li>
-                  <li class="now"><i class="c c2"><span class="eq"><s></s><s></s><s></s></span></i><div><b>Lumière d'hiver</b><small>Aurore Lune · SoundCloud</small></div><time>2:48</time></li>
+                  <li class="now"><i class="c c2"></i><div><b>Lumière d'hiver</b><small>Aurore Lune · SoundCloud</small></div><time>2:48</time></li>
                   <li><i class="c c3"></i><div><b>Néons et café</b><small>Velours · YouTube Music</small></div><time>3:35</time></li>
                   <li><i class="c c4"></i><div><b>Marée basse</b><small>Côte Ouest · Spotify</small></div><time>4:01</time></li>
                   <li><i class="c c5"></i><div><b>Minuit 12</b><small>Lou Sato · Fichier local</small></div><time>2:57</time></li>
@@ -93,84 +90,47 @@
       </div>
     </section>
 
-    <section class="sources reveal" aria-label="Sources prises en charge">
-      <p>Une seule app pour</p>
-      <ul>
-        <li>YouTube Music</li><li>SoundCloud</li><li>Spotify</li><li>Tes fichiers MP3, FLAC…</li>
-      </ul>
-    </section>
-
     <!-- ============================================================ features -->
     <section id="features" class="features">
-      <h2 class="reveal">Tout ce qu'il faut.<br><span class="muted">Rien qui ralentit.</span></h2>
+      <h2>Ce qu'il fait</h2>
       <div class="grid">
-        <article class="card reveal">
+        <article class="card">
           <div class="ic"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg></div>
           <h3>Lecture instantanée</h3>
-          <p>Les morceaux sont lus en streaming, sans téléchargement préalable. Les suivants de la file sont préparés en avance : appuie sur « suivant », ça joue.</p>
+          <p>Streaming direct, sans téléchargement. Les morceaux suivants sont préparés à l'avance.</p>
         </article>
-        <article class="card reveal">
-          <div class="ic"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></div>
-          <h3>Fluide, vraiment</h3>
-          <p>Rendu GPU à la fréquence de ton écran, animations douces, défilement fluide. La barre de lecture suit ta souris sans le moindre décalage.</p>
-        </article>
-        <article class="card reveal">
+        <article class="card">
           <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><path d="M14 17.5h7M17.5 14v7"/></svg></div>
-          <h3>Playlists à ton image</h3>
-          <p>Crée tes playlists, donne-leur la pochette de ton choix, importe-les depuis un lien YouTube, SoundCloud ou Spotify, ou depuis un dossier.</p>
+          <h3>Playlists</h3>
+          <p>Avec tes propres pochettes. Import depuis un lien YouTube, SoundCloud, Spotify ou un dossier.</p>
         </article>
-        <article class="card reveal">
+        <article class="card">
           <div class="ic"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7M17 15l3 3-3 3"/></svg></div>
-          <h3>File d'attente maîtrisée</h3>
-          <p>Glisse-dépose pour réorganiser, « lire ensuite », aléatoire, répétition. Ta file est retrouvée telle quelle à la prochaine ouverture.</p>
+          <h3>File d'attente</h3>
+          <p>Glisser-déposer, aléatoire, répétition. Elle est retrouvée à la prochaine ouverture.</p>
         </article>
-        <article class="card reveal">
+        <article class="card">
+          <div class="ic"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg></div>
+          <h3>Son à ton goût</h3>
+          <p>Égaliseur, graves et aigus, surround 3D, effet de salle, égalisation du volume, mode nuit.</p>
+        </article>
+        <article class="card">
           <div class="ic"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></div>
           <h3>Touches multimédia</h3>
-          <p>Lecture, pause, suivant depuis ton clavier ou le panneau multimédia de Windows, même quand Opal est en arrière-plan. Et des raccourcis pour tout.</p>
+          <p>Lecture, pause, suivant depuis le clavier, même en arrière-plan. Raccourcis pour tout.</p>
         </article>
-        <article class="card reveal">
-          <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 7v5l3 2"/><path d="M17 3h4v4"/></svg></div>
-          <h3>Couleurs vivantes</h3>
-          <p>L'interface prend la couleur de la pochette en cours, avec un halo doux derrière la fenêtre en verre acrylique de Windows 11.</p>
+        <article class="card">
+          <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 3c4 4 6 7 6 10a6 6 0 0 1-12 0c0-3 2-6 6-10Z"/></svg></div>
+          <h3>Léger</h3>
+          <p>Écrit en C++ natif, sans navigateur caché. Démarre en moins d'une seconde.</p>
         </article>
-      </div>
-    </section>
-
-    <!-- ============================================================ light -->
-    <section id="light" class="light">
-      <div class="light-copy reveal">
-        <h2>Léger comme une plume.</h2>
-        <p>Opal est écrit en C++ natif. Pas de navigateur caché, pas de framework lourd : il laisse la mémoire à tes jeux et à tes onglets.</p>
-      </div>
-      <div class="stats">
-        <div class="stat reveal"><b data-count="17">17</b><span>Mo</span><p>de mémoire pour l'app elle-même</p></div>
-        <div class="stat reveal"><b>&lt;&nbsp;1</b><span>s</span><p>pour démarrer, moteur audio compris</p></div>
-        <div class="stat reveal"><b data-count="0">0</b><span>&nbsp;</span><p>téléchargement complet avant d'écouter</p></div>
-        <div class="stat reveal"><b data-count="53">53</b><span>%</span><p>de RAM en moins que la première version</p></div>
-      </div>
-      <p class="note reveal">Mesures sur un PC de test (Windows 11, GTX 1070). La mémoire totale affichée par Windows inclut aussi le pilote graphique.</p>
-    </section>
-
-    <!-- ============================================================ shortcuts -->
-    <section class="keys reveal">
-      <h2>Au clavier, c'est encore plus rapide.</h2>
-      <div class="keygrid">
-        <div><kbd>Espace</kbd><span>Lecture / pause</span></div>
-        <div><kbd>Ctrl</kbd><kbd>→</kbd><span>Morceau suivant</span></div>
-        <div><kbd>→</kbd><kbd>←</kbd><span>Avancer / reculer de 5 s</span></div>
-        <div><kbd>↑</kbd><kbd>↓</kbd><span>Volume</span></div>
-        <div><kbd>Ctrl</kbd><kbd>F</kbd><span>Rechercher</span></div>
-        <div><kbd>Ctrl</kbd><kbd>L</kbd><span>Importer un lien</span></div>
-        <div><kbd>S</kbd><span>Aléatoire</span></div>
-        <div><kbd>R</kbd><span>Répétition</span></div>
       </div>
     </section>
 
     <!-- ============================================================ download -->
     <section id="download" class="download">
-      <div class="dl-card reveal">
-        <img class="dl-logo" src="assets/opal.png" alt="Logo d'Opal" width="120" height="120">
+      <div class="dl-card">
+        <img class="dl-logo" src="assets/opal.png" alt="" width="64" height="64">
         <h2>Télécharge Opal</h2>
         <p class="muted">Gratuit et open source. Pour Windows 10 et 11 (64 bits).</p>
         <a class="btn primary big" data-download href="#">
@@ -188,24 +148,24 @@
 
     <!-- ============================================================ faq -->
     <section id="faq" class="faq">
-      <h2 class="reveal">Questions fréquentes</h2>
-      <details class="reveal">
+      <h2>Questions fréquentes</h2>
+      <details>
         <summary>C'est vraiment gratuit ?</summary>
         <p>Oui. Opal est un logiciel libre sous licence GPL-3.0 : gratuit, sans pub, sans compte, et son code est public sur GitHub.</p>
       </details>
-      <details class="reveal">
+      <details>
         <summary>Comment ça marche avec Spotify ?</summary>
         <p>La lecture Spotify nécessite un compte <b>Spotify Premium</b> et un « Client ID » gratuit que tu crées en deux minutes sur le Spotify Developer Dashboard. Opal t'explique tout dans ses réglages. YouTube Music, SoundCloud et les fichiers locaux fonctionnent sans rien configurer.</p>
       </details>
-      <details class="reveal">
+      <details>
         <summary>Windows affiche un avertissement SmartScreen, c'est normal ?</summary>
         <p>Oui : Opal n'est pas (encore) signé avec un certificat payant, donc Windows ne le connaît pas. Clique sur « Informations complémentaires » puis « Exécuter quand même ». Le code source est public si tu veux vérifier.</p>
       </details>
-      <details class="reveal">
+      <details>
         <summary>Où sont stockées mes playlists ?</summary>
         <p>Uniquement sur ton PC, dans <code>%AppData%\Opal</code>. Rien n'est envoyé ailleurs. La connexion Spotify est chiffrée avec la protection de données de Windows.</p>
       </details>
-      <details class="reveal">
+      <details>
         <summary>Et sur Mac ou Linux ?</summary>
         <p>Pas pour l'instant : Opal utilise des technologies propres à Windows (DirectX, acrylique, contrôles multimédia) pour être aussi léger et fluide.</p>
       </details>
