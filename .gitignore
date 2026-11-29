@@ -1,0 +1,6 @@
+build/
+out/
+.vs/
+/config.json
+dist/
+site/downloads/
