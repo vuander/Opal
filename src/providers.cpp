@@ -107,7 +107,7 @@ void StreamCache::Prefetch(Provider* p, const Track& t)
         std::lock_guard lock(g_cacheMutex);
         if (!g_inflight.insert(t.Key()).second) return;
     }
-    Tasks::Run([p, t] {
+    Tasks::RunPrefetch([p, t] {
         try { ResolveCached(p, t); }
         catch (const std::exception& e) { Log("Prefetch failed for " + t.title + ": " + e.what()); }
         std::lock_guard lock(g_cacheMutex);
@@ -120,7 +120,42 @@ namespace
 {
 std::mutex g_dlpMutex;
 bool g_dlpReady = false;
-fs::path DlpExe() { return LocalDir() / L"tools" / L"yt-dlp.exe"; }
+// yt-dlp's "folder" build starts in ~1 s; the single .exe unpacks itself on every run (~2 s more).
+fs::path DlpDir() { return LocalDir() / L"tools" / L"yt-dlp"; }
+fs::path DlpLegacyExe() { return LocalDir() / L"tools" / L"yt-dlp.exe"; }
+fs::path DlpExe()
+{
+    std::error_code ec;
+    fs::path dir = DlpDir() / L"yt-dlp.exe";
+    return fs::exists(dir, ec) ? dir : DlpLegacyExe();
+}
+
+// Download yt-dlp_win.zip and unpack it as tools\yt-dlp (replacing an older copy). False on failure.
+bool InstallDlpFolder()
+{
+    fs::path tools = LocalDir() / L"tools";
+    std::error_code ec;
+    fs::create_directories(tools, ec);
+    auto r = HttpGet("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_win.zip", {}, 180000);
+    if (!r.ok() || r.body.size() < 1000000) { Log("yt-dlp folder build: download failed"); return false; }
+    fs::path zip = tools / L"yt-dlp_win.zip", fresh = tools / L"yt-dlp-new", old = tools / L"yt-dlp-old";
+    if (!WriteFileAtomic(zip, r.body)) return false;
+    fs::remove_all(fresh, ec);
+    fs::create_directories(fresh, ec);
+    wchar_t sys[MAX_PATH];
+    GetSystemDirectoryW(sys, MAX_PATH);
+    auto x = RunProcess(fs::path(sys) / L"tar.exe", L"-xf \"" + zip.wstring() + L"\" -C \"" + fresh.wstring() + L"\"", 120000);
+    fs::remove(zip, ec);
+    if (x.exitCode != 0 || !fs::exists(fresh / L"yt-dlp.exe", ec)) { Log("yt-dlp folder build: unpack failed"); fs::remove_all(fresh, ec); return false; }
+    fs::remove_all(old, ec);
+    if (fs::exists(DlpDir(), ec)) fs::rename(DlpDir(), old, ec);  // fails while yt-dlp runs: try again next time
+    if (ec) { fs::remove_all(fresh, ec); return false; }
+    fs::rename(fresh, DlpDir(), ec);
+    if (ec) return false;
+    fs::remove_all(old, ec);
+    Log("yt-dlp folder build installed");
+    return true;
+}
 
 std::wstring Quote(const std::string& s)
 {
@@ -134,6 +169,7 @@ void Dlp::Ensure()
     if (g_dlpReady) return;
     fs::path exe = DlpExe();
     std::error_code ec;
+    if (!fs::exists(exe, ec) && InstallDlpFolder()) exe = DlpExe();
     if (!fs::exists(exe, ec))
     {
         fs::create_directories(exe.parent_path(), ec);
@@ -152,10 +188,13 @@ void Dlp::BackgroundUpdate()
             std::error_code ec;
             fs::path exe = DlpExe();
             if (!fs::exists(exe, ec)) { Ensure(); return; }  // first launch: fetch it now so the first song is fast
-            auto age = fs::file_time_type::clock::now() - fs::last_write_time(exe, ec);
+            // Older installs have the slow single .exe: switch to the folder build (the .exe keeps working meanwhile).
+            if (!fs::exists(DlpDir() / L"yt-dlp.exe", ec)) { InstallDlpFolder(); return; }
+            fs::path stamp = DlpDir() / L"yt-dlp.exe";
+            auto age = fs::file_time_type::clock::now() - fs::last_write_time(stamp, ec);
             if (ec || age < std::chrono::hours(24 * 5)) return;
-            RunProcess(exe, L"-U", 120000);
-            fs::last_write_time(exe, fs::file_time_type::clock::now(), ec);
+            // The folder build can't update itself: fetch the latest one (YouTube changes often).
+            if (!InstallDlpFolder()) fs::last_write_time(stamp, fs::file_time_type::clock::now(), ec);
         }
         catch (...) {}
     });

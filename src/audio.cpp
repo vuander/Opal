@@ -176,7 +176,7 @@ libvlc_instance_t* CreateInstance()
     const char* args[] = {
         "--no-video", "--quiet", "--no-stats", "--no-sub-autodetect-file", "--no-lua",
         "--no-media-library", "--no-osd", "--no-snapshot-preview", "--no-spu",
-        "--network-caching=600",  // starts fast, still smooth on normal connections
+        "--network-caching=300",  // starts fast, still smooth on normal connections (--http-reconnect covers hiccups)
         "--file-caching=150",
         "--http-reconnect",
     };

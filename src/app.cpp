@@ -627,7 +627,8 @@ void App::Search()
                 resultsAt = NowSeconds();
                 resultsScrollReset = true;
                 searchMessage = results.empty() ? "No results. Try different words." : "";
-                if (!results.empty()) StreamCache::Prefetch(ProviderFor(results[0].source), results[0]);
+                // the first results are the likely clicks: have their links ready
+                for (size_t k = 0; k < std::min<size_t>(3, results.size()); k++) StreamCache::Prefetch(ProviderFor(results[k].source), results[k]);
             });
         }
         catch (const std::exception& e)
@@ -1459,7 +1460,7 @@ void App::DrawTrackList(const char* id, const std::vector<Track>& tracks, int co
                 anyHover = true;
                 // Hovering a song for a moment resolves its stream, so clicking it starts instantly.
                 if (hoverPrefetchKey != tr.Key()) { hoverPrefetchKey = tr.Key(); hoverStart = t; }
-                else if (t - hoverStart > 0.35 && hoverStart > 0) { StreamCache::Prefetch(ProviderFor(tr.source), tr); hoverStart = -1; }
+                else if (t - hoverStart > 0.15 && hoverStart > 0) { StreamCache::Prefetch(ProviderFor(tr.source), tr); hoverStart = -1; }
             }
 
             ImGui::PopStyleVar();  // alpha

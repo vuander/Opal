@@ -59,7 +59,7 @@ private:
     bool stop = false;
 };
 
-Pool g_work, g_images;
+Pool g_work, g_images, g_prefetch;
 std::mutex g_uiMutex;
 std::vector<std::function<void()>> g_ui;
 }
@@ -68,16 +68,19 @@ void Tasks::Init()
 {
     g_work.Start(4);
     g_images.Start(2);
+    g_prefetch.Start(2);
 }
 
 void Tasks::Shutdown()
 {
     g_work.Stop();
     g_images.Stop();
+    g_prefetch.Stop();
 }
 
 void Tasks::Run(std::function<void()> job) { g_work.Push(std::move(job)); }
 void Tasks::RunImage(std::function<void()> job) { g_images.Push(std::move(job)); }
+void Tasks::RunPrefetch(std::function<void()> job) { g_prefetch.Push(std::move(job)); }
 
 void Ui::Post(std::function<void()> fn)
 {
