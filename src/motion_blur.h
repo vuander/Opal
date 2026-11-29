@@ -14,6 +14,12 @@ namespace MotionBlur
         float x0, y0, x1, y1;  // area in pixels (client coordinates)
         float dx, dy;          // blur vector in pixels (distance moved this frame)
     };
+    struct Frost
+    {
+        float x0, y0, x1, y1;  // rounded rectangle in pixels
+        float rounding;
+        float amount;          // 0..1 (fades with the panel)
+    };
 
     bool Init(ID3D11Device* device);
     void Shutdown();
@@ -23,5 +29,5 @@ namespace MotionBlur
     ID3D11RenderTargetView* Target(ID3D11RenderTargetView* backBuffer, unsigned w, unsigned h, bool blurring);
     // Resolve the offscreen frame into the back buffer, blurring the regions. No-op if not blurring.
     void Resolve(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* backBuffer, unsigned w, unsigned h,
-                 const std::vector<Region>& regions);
+                 const std::vector<Region>& regions, const std::vector<Frost>& frost = {});
 }

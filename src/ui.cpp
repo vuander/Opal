@@ -261,12 +261,9 @@ void Shadow(ImDrawList* dl, ImVec2 min, ImVec2 max, float blur, ImU32 col, ImVec
 
 void Panel(ImDrawList* dl, ImVec2 a, ImVec2 b, float r, float k)
 {
-    Shadow(dl, a, b, S(30), Col(0, 0, 0, 0.30f * k), ImVec2(0, S(12)));
-    dl->AddRectFilled(a, b, Col(0.09f, 0.09f, 0.12f, 0.42f * k), r);
-    dl->AddRectFilled(a, b, White(0.03f * k), r);
-    // soft top sheen, like light on glass
-    dl->AddRectFilledMultiColor(ImVec2(a.x + r * 0.6f, a.y + 1), ImVec2(b.x - r * 0.6f, a.y + S(36)),
-                                White(0.04f * k), White(0.04f * k), White(0), White(0));
+    // Plain glass: a light translucent tint over the (already blurred) acrylic backdrop and a fine edge.
+    dl->AddRectFilled(a, b, Col(0.08f, 0.08f, 0.11f, 0.34f * k), r);
+    dl->AddRectFilled(a, b, White(0.025f * k), r);
     dl->AddRect(a, b, White(0.08f * k), r, S(1));
 }
 
@@ -321,9 +318,7 @@ bool PlayButton(const char* id, bool playing, float size)
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImVec2 c(p.x + size * 0.5f, p.y + size * 0.5f);
     float r = size * 0.5f * sc;
-    // accent glow + soft drop shadow
-    Shadow(dl, ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), S(20) + S(8) * lift, AccentCol(0.28f + 0.22f * lift), ImVec2(0, S(6)));
-    Shadow(dl, ImVec2(c.x - r * 0.8f, c.y - r * 0.8f), ImVec2(c.x + r * 0.8f, c.y + r * 0.8f), S(10), Col(0, 0, 0, 0.35f), ImVec2(0, S(5)));
+    Shadow(dl, ImVec2(c.x - r * 0.8f, c.y - r * 0.8f), ImVec2(c.x + r * 0.8f, c.y + r * 0.8f), S(8), Col(0, 0, 0, 0.22f), ImVec2(0, S(3)));
     dl->AddCircleFilled(c, r, White(1.f), 64);
     {
         auto it = g_ripples.find(gid);
@@ -354,7 +349,6 @@ bool Pill(const char* label, bool selected, float height)
     float h = Anim(gid, ImGui::IsItemHovered() ? 1.f : 0.f, 16.f);
     float sel = Anim(gid + 7, selected ? 1.f : 0.f, 14.f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    if (sel > 0.01f) Shadow(dl, p, ImVec2(p.x + size.x, p.y + size.y), S(8), Col(0, 0, 0, 0.25f * sel), ImVec2(0, S(2)));
     float bg = 0.06f * h * (1 - sel) + 0.15f * sel;
     if (bg > 0.003f) dl->AddRectFilled(p, ImVec2(p.x + size.x, p.y + size.y), White(bg), size.y * 0.5f);
     dl->AddText(Semibold, fs, ImVec2(std::round(p.x + (size.x - ts.x) * 0.5f), TextTop(Semibold, fs, p.y + size.y * 0.5f)),
@@ -391,7 +385,6 @@ int PillGroup(const char* id, const char* const* labels, const char* const* badg
     ImVec2 h0(hx, origin.y + pad), h1(hx + hw, origin.y + height - pad);
     if (hw > 1)
     {
-        Shadow(dl, h0, h1, S(8), Col(0, 0, 0, 0.35f), ImVec2(0, S(2)));
         dl->AddRectFilled(h0, h1, White(0.15f), (height - pad * 2) * 0.5f);
         dl->AddRect(h0, h1, White(0.10f), (height - pad * 2) * 0.5f, S(1));
     }
@@ -445,7 +438,6 @@ bool Button(const char* label, bool primary, float width)
     ImVec2 a(c.x - half.x, c.y - half.y), b(c.x + half.x, c.y + half.y);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     float r = S(11);
-    Shadow(dl, a, b, S(10) + S(6) * h, Col(0, 0, 0, (primary ? 0.35f : 0.22f) + 0.10f * h), ImVec2(0, S(3) + lift));
     if (primary) dl->AddRectFilled(a, b, White(0.93f + 0.07f * h), r);
     else
     {
@@ -487,7 +479,6 @@ bool SeekBar(const char* id, float* frac, float width, bool* active, int64_t tot
     if (f > 0)
     {
         ImVec2 a(p.x, cy - thick * 0.5f), b(p.x + width * f, cy + thick * 0.5f);
-        if (t > 0.01f && b.x - a.x > S(6)) Shadow(dl, a, b, S(6), AccentCol(0.45f * t));
         dl->AddRectFilled(a, b, White(0.92f), thick);
     }
     float kr = S(7) * t;
@@ -495,7 +486,6 @@ bool SeekBar(const char* id, float* frac, float width, bool* active, int64_t tot
     {
         ImVec2 kc(p.x + width * f, cy);
         float r = kr * (*active ? 1.15f : 1.f);
-        Shadow(dl, ImVec2(kc.x - r, kc.y - r), ImVec2(kc.x + r, kc.y + r), S(5), Col(0, 0, 0, 0.45f * t), ImVec2(0, S(1.5f)));
         dl->AddCircleFilled(kc, r, White(1.f), 32);
     }
     if ((hov || *active) && totalMs > 0)
@@ -506,7 +496,7 @@ bool SeekBar(const char* id, float* frac, float width, bool* active, int64_t tot
         ImVec2 bp(std::round(p.x + width * hf - ts.x * 0.5f - S(8)), std::round(p.y - ts.y - S(14) + (1 - t) * S(6)));
         ImVec2 be(bp.x + ts.x + S(16), bp.y + ts.y + S(8));
         ImDrawList* fg = ImGui::GetForegroundDrawList();
-        Shadow(fg, bp, be, S(8), Col(0, 0, 0, 0.4f * t), ImVec2(0, S(2)));
+        Shadow(fg, bp, be, S(6), Col(0, 0, 0, 0.22f * t), ImVec2(0, S(2)));
         fg->AddRectFilled(bp, be, Col(0.13f, 0.13f, 0.16f, 0.97f * t), S(7));
         fg->AddText(Semibold, S(12), ImVec2(bp.x + S(8), bp.y + S(4)), White(0.95f * t), label.c_str());
     }
@@ -542,7 +532,6 @@ bool VolumeSlider(const char* id, float* v, float width)
     dl->AddRectFilled(ImVec2(p.x, cy - thick * 0.5f), ImVec2(p.x + width * shown, cy + thick * 0.5f), White(0.80f + 0.15f * t), thick);
     float kr = S(5) + S(2) * t;
     ImVec2 kc(p.x + width * shown, cy);
-    Shadow(dl, ImVec2(kc.x - kr, kc.y - kr), ImVec2(kc.x + kr, kc.y + kr), S(4), Col(0, 0, 0, 0.45f), ImVec2(0, S(1)));
     dl->AddCircleFilled(kc, kr, White(1.f), 24);
     if (hov || act) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     return changed;
@@ -559,13 +548,12 @@ bool Toggle(const char* id, bool* v)
     float press = Anim(gid + 1, ImGui::IsItemActive() ? 1.f : 0.f, 20.f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     float r0 = 1 + (Accent.x - 1) * t, g0 = 1 + (Accent.y - 1) * t, b0 = 1 + (Accent.z - 1) * t;
-    if (t > 0.01f) Shadow(dl, p, ImVec2(p.x + size.x, p.y + size.y), S(8), AccentCol(0.35f * t));
     dl->AddRectFilled(p, ImVec2(p.x + size.x, p.y + size.y), Col(r0, g0, b0, 0.16f + 0.84f * t), size.y * 0.5f);
     float r = size.y * 0.5f - S(3);
     float stretch = press * S(5);  // knob stretches while pressed, like Windows 11
     float x = p.x + size.y * 0.5f + (size.x - size.y) * t;
     ImVec2 k0(x - r - stretch * (1 - t), p.y + S(3)), k1(x + r + stretch * t, p.y + size.y - S(3));
-    Shadow(dl, k0, k1, S(4), Col(0, 0, 0, 0.35f), ImVec2(0, S(1)));
+    Shadow(dl, k0, k1, S(3), Col(0, 0, 0, 0.18f), ImVec2(0, S(1)));
     dl->AddRectFilled(k0, k1, White(1.f), r);
     if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     return pressed;
@@ -596,7 +584,16 @@ void Cover(ImDrawList* dl, ImTextureID tex, ImVec2 min, ImVec2 max, float roundi
 bool MotionBlurEnabled = true;
 static std::vector<MotionBlur::Region> g_blur;
 
-void BeginFrame() { g_blur.clear(); }
+static std::vector<Backdrop> g_backdrops;
+
+void BeginFrame() { g_blur.clear(); g_backdrops.clear(); }
+const std::vector<Backdrop>& Backdrops() { return g_backdrops; }
+
+void AddBackdrop(ImVec2 a, ImVec2 b, float rounding, float amount, ImDrawList* list)
+{
+    if (amount <= 0.01f) return;
+    g_backdrops.push_back({ list ? list : ImGui::GetWindowDrawList(), a, b, rounding, std::clamp(amount, 0.f, 1.f) });
+}
 const std::vector<MotionBlur::Region>& MotionBlurRegions() { return g_blur; }
 
 void AddMotionBlur(ImVec2 a, ImVec2 b, ImVec2 moved)
@@ -635,4 +632,170 @@ void SmoothScroll(bool resetToTop)
     st.last = next;
     st.init = true;
 }
+
+// ------------------------------------------------------------------ menus
+namespace
+{
+std::unordered_map<ImGuiID, double> g_menuOpened;
+std::vector<float> g_menuAlpha;  // one per open menu level
+
+float MenuAlpha() { return g_menuAlpha.empty() ? 1.f : g_menuAlpha.back(); }
+ImU32 Fade(ImU32 c, float a)
+{
+    ImVec4 v = ImGui::ColorConvertU32ToFloat4(c);
+    v.w *= a;
+    return ImGui::ColorConvertFloat4ToU32(v);
 }
+
+void PushMenuStyle()
+{
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(S(6), S(6)));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 0.f);
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, S(12));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, S(2)));
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(0, 0, 0, 0));
+}
+void PopMenuStyle()
+{
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(4);
+}
+
+// Called first thing inside a menu window: background, shadow and the open animation.
+void MenuWindowBegin()
+{
+    ImGuiID id = ImGui::GetID("##menuwin");
+    double now = ImGui::GetTime();
+    if (ImGui::IsWindowAppearing() || !g_menuOpened.count(id)) g_menuOpened[id] = now;
+    float t = std::clamp((float)(now - g_menuOpened[id]) / 0.16f, 0.f, 1.f);
+    float e = 1.f - (1.f - t) * (1.f - t) * (1.f - t);
+    g_menuAlpha.push_back(e);
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImVec2 a = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
+    // Grows out of its top-left corner (where it was opened) while fading in.
+    ImVec2 b(a.x + size.x * (0.96f + 0.04f * e), a.y + size.y * (0.92f + 0.08f * e));
+    float r = S(12);
+    AddBackdrop(a, b, r, e);
+    dl->PushClipRectFullScreen();
+    Shadow(dl, a, b, S(12), Col(0, 0, 0, 0.25f * e), ImVec2(0, S(4)));
+    dl->AddRectFilled(a, b, Col(0.10f, 0.10f, 0.13f, 0.60f * e), r);
+    dl->AddRect(a, b, White(0.11f * e), r, S(1));
+    dl->PopClipRect();
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, e);
+}
+
+void MenuWindowEnd()
+{
+    ImGui::PopStyleVar();  // alpha
+    if (!g_menuAlpha.empty()) g_menuAlpha.pop_back();
+}
+
+float RowWidth(const char* label, float extra)
+{
+    float want = S(34) + Regular->CalcTextSizeA(S(14), FLT_MAX, 0, label).x + S(18) + extra;
+    return std::max({ want, S(168), ImGui::GetContentRegionAvail().x });
+}
+
+void DrawRow(ImVec2 p, ImVec2 size, const char* label, const char* icon, bool danger, float hover, bool arrow)
+{
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    float a = MenuAlpha();
+    if (hover > 0.01f)
+    {
+        ImU32 bg = danger ? Col(0.95f, 0.32f, 0.38f, 0.16f * hover) : White(0.075f * hover);
+        // Highlight eases in from slightly inset, so it feels like it lands under the cursor.
+        float inset = S(3) * (1 - hover);
+        dl->AddRectFilled(ImVec2(p.x + inset, p.y + inset), ImVec2(p.x + size.x - inset, p.y + size.y - inset), Fade(bg, a), S(8));
+    }
+    ImU32 text = danger ? Col(1.f, 0.48f, 0.52f, 1.f) : White(0.86f + 0.12f * hover);
+    float cy = p.y + size.y * 0.5f;
+    if (icon) Icon(dl, ImVec2(p.x + S(17), cy), S(13), Fade(danger ? text : White(0.5f + 0.35f * hover), a), icon);
+    dl->AddText(Regular, S(14), ImVec2(p.x + S(34) + S(1.5f) * hover, TextTop(Regular, S(14), cy)), Fade(text, a), label);
+    if (arrow) Icon(dl, ImVec2(p.x + size.x - S(14), cy), S(10), Fade(White(0.4f + 0.4f * hover), a), "\xEE\x9D\xAC");  // E76C chevron
+}
+}
+
+bool BeginContextMenu(const char* id)
+{
+    PushMenuStyle();
+    if (!ImGui::BeginPopupContextItem(id)) { PopMenuStyle(); return false; }
+    MenuWindowBegin();
+    return true;
+}
+
+bool BeginMenuPopup(const char* id)
+{
+    PushMenuStyle();
+    if (!ImGui::BeginPopup(id)) { PopMenuStyle(); return false; }
+    MenuWindowBegin();
+    return true;
+}
+
+void EndMenu()
+{
+    MenuWindowEnd();
+    ImGui::EndPopup();
+    PopMenuStyle();
+}
+
+bool MenuItem(const char* label, const char* icon, bool danger)
+{
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    ImVec2 size(RowWidth(label, 0), S(32));
+    ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0, 0, 0, 0));
+    ImGui::PushID(label);
+    bool pressed = ImGui::Selectable("##item", false, 0, size);  // closes the menu (and parent menus) when clicked
+    float hover = Anim(ImGui::GetItemID(), ImGui::IsItemHovered() ? 1.f : 0.f, 22.f);
+    ImGui::PopID();
+    ImGui::PopStyleColor(3);
+    DrawRow(p, size, label, icon, danger, hover, false);
+    return pressed;
+}
+
+bool BeginSubMenu(const char* label, const char* icon)
+{
+    static std::unordered_map<ImGuiID, float> hoverState;  // drawn before BeginMenu, so uses last frame's value
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    ImVec2 size(RowWidth(label, S(16)), S(32));
+    ImGuiID key = ImGui::GetID(label);
+    DrawRow(p, size, label, icon, false, hoverState[key], true);
+    ImGui::Dummy(ImVec2(size.x, 0));  // reserve the row's width in the auto-sized menu
+    ImGui::SetCursorScreenPos(p);
+
+    // ImGui's BeginMenu does the hover-to-open / close logic; its own drawing is hidden.
+    // Its row is one text line high, so the (invisible) label is set in a font size that makes it 32 px.
+    float probe = ImGui::CalcTextSize("A").y / ImGui::GetFontSize();
+    ImGui::PushFont(nullptr, size.y / probe);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0, 0, 0, 0));
+    bool open = ImGui::BeginMenu((std::string(" ##") + label).c_str());
+    ImGui::PopStyleColor(4);
+    ImGui::PopFont();
+    if (open)
+    {
+        hoverState[key] = Anim(key, 1.f, 22.f);  // the row stays lit while its submenu is open
+        MenuWindowBegin();
+    }
+    else hoverState[key] = Anim(key, ImGui::IsItemHovered() ? 1.f : 0.f, 22.f);
+    return open;
+}
+
+void EndSubMenu()
+{
+    MenuWindowEnd();
+    ImGui::EndMenu();
+}
+
+void MenuSeparator()
+{
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    float w = ImGui::GetContentRegionAvail().x;
+    ImGui::Dummy(ImVec2(w, S(7)));
+    ImGui::GetWindowDrawList()->AddLine(ImVec2(p.x + S(10), p.y + S(3.5f)), ImVec2(p.x + w - S(10), p.y + S(3.5f)), Fade(White(0.08f), MenuAlpha()), S(1));
+}
+}  // namespace UI

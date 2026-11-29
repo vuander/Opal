@@ -91,5 +91,21 @@ void SmoothScroll(bool resetToTop = false);
 extern bool MotionBlurEnabled;
 void AddMotionBlur(ImVec2 min, ImVec2 max, ImVec2 moved);
 const std::vector<MotionBlur::Region>& MotionBlurRegions();
+
+// Frosted glass: blur what's already drawn behind a floating panel (menus, dialogs, toasts).
+// The draw list is where the panel is drawn: everything drawn before it gets blurred in that area.
+struct Backdrop { ImDrawList* list; ImVec2 a, b; float rounding, amount; };
+void AddBackdrop(ImVec2 a, ImVec2 b, float rounding, float amount, ImDrawList* list = nullptr);
+const std::vector<Backdrop>& Backdrops();
 void BeginFrame();
+
+// Menus (right-click and "more" menus): rounded glass panel with a soft shadow, fade-in on open,
+// animated hover rows with icons. Use instead of ImGui's BeginPopup / MenuItem / BeginMenu.
+bool BeginContextMenu(const char* id);           // opens on right-click of the last item
+bool BeginMenuPopup(const char* id);             // opened with ImGui::OpenPopup(id)
+void EndMenu();
+bool MenuItem(const char* label, const char* icon = nullptr, bool danger = false);
+bool BeginSubMenu(const char* label, const char* icon = nullptr);
+void EndSubMenu();
+void MenuSeparator();
 }

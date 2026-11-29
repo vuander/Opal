@@ -124,11 +124,47 @@ static void RenderFrame()
     DXGI_SWAP_CHAIN_DESC sd;
     g_swap->GetDesc(&sd);
     UINT w = sd.BufferDesc.Width, h = sd.BufferDesc.Height;
-    ID3D11RenderTargetView* target = MotionBlur::Target(g_rtv, w, h, !blur.empty());
+    // Frosted panels: draw everything below the first one offscreen, blur under the panels while copying
+    // to the back buffer, then draw the panels (and whatever is above them) sharp on top.
+    ImDrawData* dd = ImGui::GetDrawData();
+    const auto& backdrops = UI::Backdrops();
+    int split = dd->CmdLists.Size;
+    std::vector<MotionBlur::Frost> frost;
+    for (auto& bd : backdrops)
+        for (int i = 0; i < dd->CmdLists.Size; i++)
+            if (dd->CmdLists[i] == bd.list)
+            {
+                split = std::min(split, i);
+                frost.push_back({ bd.a.x, bd.a.y, bd.b.x, bd.b.y, bd.rounding, bd.amount });
+                break;
+            }
+    ID3D11RenderTargetView* target = MotionBlur::Target(g_rtv, w, h, !blur.empty() || !frost.empty());
     g_ctx->OMSetRenderTargets(1, &target, nullptr);
     g_ctx->ClearRenderTargetView(target, clear);
-    ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
-    if (target != g_rtv) MotionBlur::Resolve(g_ctx, g_rtv, w, h, blur);
+    if (target != g_rtv && !frost.empty())
+    {
+        auto part = [&](int from, int to) {
+            ImDrawData d = *dd;
+            d.CmdLists.clear();
+            d.TotalVtxCount = d.TotalIdxCount = 0;
+            for (int i = from; i < to; i++)
+            {
+                d.CmdLists.push_back(dd->CmdLists[i]);
+                d.TotalVtxCount += dd->CmdLists[i]->VtxBuffer.Size;
+                d.TotalIdxCount += dd->CmdLists[i]->IdxBuffer.Size;
+            }
+            ImGui_ImplDX11_RenderDrawData(&d);
+        };
+        part(0, split);
+        MotionBlur::Resolve(g_ctx, g_rtv, w, h, blur, frost);
+        g_ctx->OMSetRenderTargets(1, &g_rtv, nullptr);
+        part(split, dd->CmdLists.Size);
+    }
+    else
+    {
+        ImGui_ImplDX11_RenderDrawData(dd);
+        if (target != g_rtv) MotionBlur::Resolve(g_ctx, g_rtv, w, h, blur);
+    }
     g_swap->Present(1, 0);  // vsync: smooth and light on the GPU
     g_inFrame = false;
 }

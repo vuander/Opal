@@ -11,15 +11,18 @@
 namespace
 {
 const int kMaxRegions = 8;
+const int kMaxFrost = 6;
 
 const char* kShader = R"HLSL(
 cbuffer Params : register(b0)
 {
     float4 rects[8];   // x0 y0 x1 y1 (pixels)
     float4 dirs[8];    // dx dy (pixels)
+    float4 frects[6];  // frosted areas: x0 y0 x1 y1
+    float4 fparams[6]; // rounding, amount
     float2 invSize;
     int count;
-    int pad;
+    int fcount;
 };
 Texture2D scene : register(t0);
 SamplerState smp : register(s0);
@@ -54,6 +57,27 @@ float4 ps(VSOut i) : SV_Target
         c = acc / 16.0;
         break;
     }
+    // Frosted glass: gaussian blur of the scene inside rounded rectangles.
+    [loop] for (int f = 0; f < fcount; f++)
+    {
+        float4 fr = frects[f];
+        float rad = fparams[f].x;
+        float2 center = (fr.xy + fr.zw) * 0.5, halfSize = (fr.zw - fr.xy) * 0.5;
+        float2 q = abs(i.pos.xy - center) - halfSize + rad;
+        float dist = length(max(q, 0)) + min(max(q.x, q.y), 0) - rad;
+        float cover = saturate(0.5 - dist);
+        if (cover <= 0) continue;
+        float4 acc = 0;
+        float wsum = 0;
+        [unroll] for (int y = -4; y <= 4; y++)
+            [unroll] for (int x = -4; x <= 4; x++)
+            {
+                float w = exp(-(x * x + y * y) / 9.0);
+                acc += scene.SampleLevel(smp, i.uv + float2(x, y) * 3.2 * invSize, 0) * w;
+                wsum += w;
+            }
+        c = lerp(c, acc / wsum, cover * fparams[f].y);
+    }
     return c;
 }
 )HLSL";
@@ -62,9 +86,11 @@ struct Params
 {
     float rects[kMaxRegions][4];
     float dirs[kMaxRegions][4];
+    float frects[kMaxFrost][4];
+    float fparams[kMaxFrost][4];
     float invSize[2];
     int count;
-    int pad;
+    int fcount;
 };
 
 ID3D11Device* g_dev = nullptr;
@@ -179,9 +205,9 @@ ID3D11RenderTargetView* MotionBlur::Target(ID3D11RenderTargetView* backBuffer, u
 }
 
 void MotionBlur::Resolve(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* backBuffer, unsigned w, unsigned h,
-                         const std::vector<Region>& regions)
+                         const std::vector<Region>& regions, const std::vector<Frost>& frost)
 {
-    if (regions.empty() || !g_ps || !g_srv || g_w != w || g_h != h) return;
+    if ((regions.empty() && frost.empty()) || !g_ps || !g_srv || g_w != w || g_h != h) return;
 
     D3D11_MAPPED_SUBRESOURCE m;
     if (FAILED(ctx->Map(g_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return;
@@ -192,6 +218,13 @@ void MotionBlur::Resolve(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* backB
         const Region& r = regions[i];
         p.rects[i][0] = r.x0; p.rects[i][1] = r.y0; p.rects[i][2] = r.x1; p.rects[i][3] = r.y1;
         p.dirs[i][0] = r.dx; p.dirs[i][1] = r.dy;
+    }
+    p.fcount = (int)std::min<size_t>(frost.size(), kMaxFrost);
+    for (int i = 0; i < p.fcount; i++)
+    {
+        const Frost& f = frost[i];
+        p.frects[i][0] = f.x0; p.frects[i][1] = f.y0; p.frects[i][2] = f.x1; p.frects[i][3] = f.y1;
+        p.fparams[i][0] = f.rounding; p.fparams[i][1] = f.amount;
     }
     p.invSize[0] = 1.f / w;
     p.invSize[1] = 1.f / h;

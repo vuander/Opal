@@ -977,8 +977,6 @@ void App::DrawSearchTab(float w, float h)
     bool searchFocused = ImGui::GetActiveID() != 0 && ImGui::GetActiveID() == ImGui::GetID("##search");
     float focus = Anim("##searchfocus", searchFocused ? 1.f : 0.f, 18.f);
     ImVec2 b(p.x + w, p.y + boxH);
-    Shadow(dl, p, b, S(12), Col(0, 0, 0, 0.22f), ImVec2(0, S(4)));
-    if (focus > 0.01f) Shadow(dl, p, b, S(14), AccentCol(0.30f * focus));  // focus glow
     dl->AddRectFilled(p, b, Col(0.06f, 0.06f, 0.08f, 0.55f), S(14));
     dl->AddRectFilled(p, b, White(0.05f + 0.04f * focus), S(14));
     dl->AddRect(p, b, focus > 0.01f ? AccentCol(0.25f + 0.45f * focus) : White(0.08f), S(14), S(1) + S(0.5f) * focus);
@@ -1200,7 +1198,6 @@ void App::DrawPlaylistsTab(float w, float h)
             if (hv > 0.01f) cdl->AddRectFilled(rp, ImVec2(rp.x + rw, rp.y + rh), White(0.06f * hv), S(12));
             float art = S(52) * (1.f + 0.05f * hv);
             ImVec2 a0(rp.x + S(34) - art * 0.5f, rp.y + rh * 0.5f - art * 0.5f);
-            Shadow(cdl, a0, ImVec2(a0.x + art, a0.y + art), S(8), Col(0, 0, 0, 0.30f + 0.20f * hv), ImVec2(0, S(3)));
             DrawPlaylistArt(cdl, pl, a0, art, S(10));
             float tx = rp.x + S(74) + S(3) * hv;
             TextEllipsis(Semibold, S(15), pl.name, ImVec2(tx, rp.y + S(15)), rw - S(110), White(0.95f));
@@ -1210,17 +1207,17 @@ void App::DrawPlaylistsTab(float w, float h)
             cdl->AddText(Regular, S(13), ImVec2(tx, rp.y + S(38)), White(0.5f), sub.c_str());
             Icon(cdl, ImVec2(rp.x + rw - S(22), rp.y + rh * 0.5f), S(12), White(0.25f + 0.45f * hv), "\xEE\x9D\xAC");  // E76C chevron
             if (clicked) openPlaylist = i;
-            if (ImGui::BeginPopupContextItem("##plctx"))
+            if (UI::BeginContextMenu("##plctx"))
             {
-                if (ImGui::MenuItem("Play") && !pl.tracks.empty()) PlayFromList(pl.tracks, 0);
-                if (ImGui::MenuItem("Add to queue")) AddToQueue(pl.tracks, false);
-                ImGui::Separator();
-                if (ImGui::MenuItem("Change cover\xE2\x80\xA6")) PickPlaylistCover(i);
-                if (!pl.cover.empty() && ImGui::MenuItem("Remove cover")) RemovePlaylistCover(i);
-                if (ImGui::MenuItem("Rename")) { openPlaylist = i; renaming = i; strncpy_s(renameBuf, pl.name.c_str(), _TRUNCATE); }
-                ImGui::Separator();
-                if (ImGui::MenuItem("Delete")) deleteAt = i;
-                ImGui::EndPopup();
+                if (UI::MenuItem("Play", ICON_PLAY) && !pl.tracks.empty()) PlayFromList(pl.tracks, 0);
+                if (UI::MenuItem("Add to queue", ICON_LIST)) AddToQueue(pl.tracks, false);
+                UI::MenuSeparator();
+                if (UI::MenuItem("Change cover\xE2\x80\xA6", "\xEE\xA4\x9B")) PickPlaylistCover(i);
+                if (!pl.cover.empty() && UI::MenuItem("Remove cover", ICON_CLOSE)) RemovePlaylistCover(i);
+                if (UI::MenuItem("Rename", ICON_EDIT)) { openPlaylist = i; renaming = i; strncpy_s(renameBuf, pl.name.c_str(), _TRUNCATE); }
+                UI::MenuSeparator();
+                if (UI::MenuItem("Delete", ICON_DELETE, true)) deleteAt = i;
+                UI::EndMenu();
             }
             ImGui::PopID();
         }
@@ -1243,8 +1240,7 @@ void App::DrawPlaylistsTab(float w, float h)
     if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     float side = cs * cp;
     ImVec2 q0(c0.x + (cs - side) * 0.5f, c0.y + (cs - side) * 0.5f), q1(q0.x + side, q0.y + side);
-    Shadow(dl, q0, q1, S(18), AccentCol(0.25f), ImVec2(0, S(8)));
-    Shadow(dl, q0, q1, S(10), Col(0, 0, 0, 0.45f), ImVec2(0, S(5)));
+    Shadow(dl, q0, q1, S(12), Col(0, 0, 0, 0.25f), ImVec2(0, S(4)));
     DrawPlaylistArt(dl, pl, q0, side, S(16));
     if (ch > 0.01f)
     {
@@ -1289,15 +1285,15 @@ void App::DrawPlaylistsTab(float w, float h)
     ImGui::SameLine(0, S(2));
     if (IconButton("##plmore", ICON_MORE, S(36), S(14))) ImGui::OpenPopup("##plmenu");
     bool deleted = false;
-    if (ImGui::BeginPopup("##plmenu"))
+    if (UI::BeginMenuPopup("##plmenu"))
     {
-        if (ImGui::MenuItem("Add all to queue")) AddToQueue(pl.tracks, false);
-        if (ImGui::MenuItem("Change cover\xE2\x80\xA6")) PickPlaylistCover(openPlaylist);
-        if (!pl.cover.empty() && ImGui::MenuItem("Remove cover")) RemovePlaylistCover(openPlaylist);
-        if (ImGui::MenuItem("Rename")) { renaming = openPlaylist; strncpy_s(renameBuf, pl.name.c_str(), _TRUNCATE); }
-        ImGui::Separator();
-        if (ImGui::MenuItem("Delete playlist")) deleted = true;
-        ImGui::EndPopup();
+        if (UI::MenuItem("Add all to queue", ICON_LIST)) AddToQueue(pl.tracks, false);
+        if (UI::MenuItem("Change cover\xE2\x80\xA6", "\xEE\xA4\x9B")) PickPlaylistCover(openPlaylist);
+        if (!pl.cover.empty() && UI::MenuItem("Remove cover", ICON_CLOSE)) RemovePlaylistCover(openPlaylist);
+        if (UI::MenuItem("Rename", ICON_EDIT)) { renaming = openPlaylist; strncpy_s(renameBuf, pl.name.c_str(), _TRUNCATE); }
+        UI::MenuSeparator();
+        if (UI::MenuItem("Delete playlist", ICON_DELETE, true)) deleted = true;
+        UI::EndMenu();
     }
     if (deleted) { DeletePlaylist(openPlaylist); return; }
 
@@ -1348,7 +1344,6 @@ void App::DrawTrackList(const char* id, const std::vector<Track>& tracks, int co
             ImVec2 r0(rp.x + S(2) * press, rp.y + S(1) * press), r1(rp.x + rw - S(2) * press, rp.y + rowH - S(1) * press);
             if (isCurrent)
             {
-                Shadow(dl, r0, r1, S(10), AccentCol(0.12f), ImVec2(0, S(2)));
                 dl->AddRectFilled(r0, r1, AccentCol(0.12f), S(12));
                 dl->AddRectFilled(ImVec2(r0.x, r0.y + S(16)), ImVec2(r0.x + S(3), r1.y - S(16)), AccentCol(1.f), S(2));  // accent marker
             }
@@ -1357,7 +1352,6 @@ void App::DrawTrackList(const char* id, const std::vector<Track>& tracks, int co
             float art = S(44) * (1.f + 0.06f * hv);  // cover pops a little on hover
             float nudge = S(3) * hv;                  // text slides right on hover
             ImVec2 a0(rp.x + S(30) - art * 0.5f, rp.y + rowH * 0.5f - art * 0.5f), a1(a0.x + art, a0.y + art);
-            if (hv > 0.01f) Shadow(dl, a0, a1, S(8), Col(0, 0, 0, 0.45f * hv), ImVec2(0, S(3)));
             Cover(dl, Textures::Get(tr.art, 96), a0, a1, S(9), appear);
             a0 = ImVec2(rp.x + S(8), rp.y + (rowH - S(44)) * 0.5f);
             a1 = ImVec2(a0.x + S(44), a0.y + S(44));
@@ -1418,12 +1412,13 @@ void App::DrawTrackList(const char* id, const std::vector<Track>& tracks, int co
             }
 
             ImGui::PopStyleVar();  // alpha
-            if (ImGui::BeginPopupContextItem("##ctx"))
+            if (UI::BeginContextMenu("##ctx"))
             {
                 TrackContextMenu(tr, i, context);
-                if (context == kQueue && ImGui::MenuItem("Remove from queue")) removeAt = i;
-                if (context == kPlaylist && ImGui::MenuItem("Remove from playlist")) removeAt = i;
-                ImGui::EndPopup();
+                if (context == kQueue || context == kPlaylist) UI::MenuSeparator();
+                if (context == kQueue && UI::MenuItem("Remove from queue", ICON_CLOSE, true)) removeAt = i;
+                if (context == kPlaylist && UI::MenuItem("Remove from playlist", ICON_CLOSE, true)) removeAt = i;
+                UI::EndMenu();
             }
             ImGui::PopID();
         }
@@ -1454,7 +1449,7 @@ void App::DrawTrackList(const char* id, const std::vector<Track>& tracks, int co
 
 void App::TrackContextMenu(const Track& t, int index, int context)
 {
-    if (ImGui::MenuItem("Play"))
+    if (UI::MenuItem("Play", ICON_PLAY))
     {
         if (context == kQueue) PlayIndex(index);
         else if (context == kSearch) PlayFromList(results, index);
@@ -1462,15 +1457,15 @@ void App::TrackContextMenu(const Track& t, int index, int context)
     }
     if (context != kQueue)
     {
-        if (ImGui::MenuItem("Play next")) AddToQueue({ t }, true);
-        if (ImGui::MenuItem("Add to queue")) AddToQueue({ t }, false);
+        if (UI::MenuItem("Play next", ICON_NEXT)) AddToQueue({ t }, true);
+        if (UI::MenuItem("Add to queue", ICON_LIST)) AddToQueue({ t }, false);
     }
-    if (ImGui::BeginMenu("Add to playlist"))
+    if (UI::BeginSubMenu("Add to playlist", ICON_LIBRARY))
     {
         for (int i = 0; i < (int)lib.playlists.size(); i++)
         {
             ImGui::PushID(i);
-            if (ImGui::MenuItem(lib.playlists[i].name.c_str()))
+            if (UI::MenuItem(lib.playlists[i].name.c_str(), ICON_MUSIC))
             {
                 lib.playlists[i].tracks.push_back(t);
                 MarkLibraryDirty();
@@ -1478,17 +1473,18 @@ void App::TrackContextMenu(const Track& t, int index, int context)
             }
             ImGui::PopID();
         }
-        if (!lib.playlists.empty()) ImGui::Separator();
-        if (ImGui::MenuItem(ICON_ADD "  New playlist"))
+        if (!lib.playlists.empty()) UI::MenuSeparator();
+        if (UI::MenuItem("New playlist", ICON_ADD))
         {
             int i = NewPlaylist("", { t });
             Toast("Created " + lib.playlists[i].name);
         }
-        ImGui::EndMenu();
+        UI::EndSubMenu();
     }
     auto url = WebUrl(t);
-    if (!url.empty() && ImGui::MenuItem("Open in browser")) OpenInShell(url);
-    if (t.source == "Local" && ImGui::MenuItem("Show in folder")) OpenInShell(Narrow(fs::path(Widen(t.openUri)).parent_path().wstring()));
+    if (!url.empty() || t.source == "Local") UI::MenuSeparator();
+    if (!url.empty() && UI::MenuItem("Open in browser", ICON_OPEN)) OpenInShell(url);
+    if (t.source == "Local" && UI::MenuItem("Show in folder", ICON_FOLDER)) OpenInShell(Narrow(fs::path(Widen(t.openUri)).parent_path().wstring()));
 }
 
 void App::DrawNowPlaying(float x, float y, float w, float h)
@@ -1517,8 +1513,7 @@ void App::DrawNowPlaying(float x, float y, float w, float h)
     ImVec2 a0(cx - side * 0.5f, top + (art - side) * 0.5f), a1(a0.x + side, a0.y + side);
     // two-layer shadow: wide accent-colored glow + tight dark contact shadow
     float lift = Anim("##artlift", playing ? 1.f : 0.f, 6.f);
-    Shadow(dl, a0, a1, S(46), AccentCol(0.22f + 0.18f * lift), ImVec2(0, S(18) + S(8) * lift));
-    Shadow(dl, a0, a1, S(22), Col(0, 0, 0, 0.55f), ImVec2(0, S(10) + S(4) * lift));
+    Shadow(dl, a0, a1, S(18), Col(0, 0, 0, 0.30f), ImVec2(0, S(6) + S(2) * lift));
     ImTextureID prevTex = artPrev.empty() ? ImTextureID{} : Textures::Get(artPrev, 512);
     ImTextureID curTex = artShown.empty() ? ImTextureID{} : Textures::Get(artShown, 512);
     if (fade < 1.f) Cover(dl, prevTex, a0, a1, S(26), 1.f);
@@ -1747,14 +1742,15 @@ void App::DrawSoundSettings()
 
 static void ModalBackground()
 {
-    // Drawn by hand so the dialog gets a real soft shadow and a glass edge.
+    // Frosted glass: what's behind the dialog is blurred on the GPU, then a light tint and a fine edge.
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImVec2 a = ImGui::GetWindowPos(), b(a.x + ImGui::GetWindowSize().x, a.y + ImGui::GetWindowSize().y);
     float r = S(20);
+    float alpha = ImGui::GetStyle().Alpha;
+    AddBackdrop(a, b, r, alpha);
     dl->PushClipRectFullScreen();
-    Shadow(dl, a, b, S(48), Col(0, 0, 0, 0.55f), ImVec2(0, S(20)));
-    dl->AddRectFilled(a, b, Col(0.11f, 0.11f, 0.14f, 0.97f), r);
-    dl->AddRectFilledMultiColor(ImVec2(a.x + r, a.y + 1), ImVec2(b.x - r, a.y + S(60)), White(0.05f), White(0.05f), White(0), White(0));
+    Shadow(dl, a, b, S(20), Col(0, 0, 0, 0.28f * alpha), ImVec2(0, S(6)));
+    dl->AddRectFilled(a, b, Col(0.10f, 0.10f, 0.13f, 0.66f), r);
     dl->AddRect(a, b, White(0.10f), r, S(1));
     dl->PopClipRect();
 }
@@ -1962,8 +1958,10 @@ void App::DrawToast()
     ImVec2 size(tw + S(36), S(40));
     float slide = (1.f - EaseOut((float)(age / 0.25))) * S(16);
     ImVec2 p(vp->Pos.x + (vp->Size.x - size.x) * 0.5f, vp->Pos.y + vp->Size.y - size.y - S(26) + slide);
-    Shadow(fg, p, ImVec2(p.x + size.x, p.y + size.y), S(18), Col(0, 0, 0, 0.45f * a), ImVec2(0, S(6)));
-    fg->AddRectFilled(p, ImVec2(p.x + size.x, p.y + size.y), toastError ? Col(0.45f, 0.13f, 0.13f, 0.97f * a) : Col(0.16f, 0.16f, 0.19f, 0.97f * a), size.y * 0.5f);
+    AddBackdrop(p, ImVec2(p.x + size.x, p.y + size.y), size.y * 0.5f, a, fg);
+    Shadow(fg, p, ImVec2(p.x + size.x, p.y + size.y), S(10), Col(0, 0, 0, 0.22f * a), ImVec2(0, S(3)));
+    fg->AddRectFilled(p, ImVec2(p.x + size.x, p.y + size.y), toastError ? Col(0.45f, 0.13f, 0.13f, 0.72f * a) : Col(0.12f, 0.12f, 0.15f, 0.62f * a), size.y * 0.5f);
+    fg->AddRect(p, ImVec2(p.x + size.x, p.y + size.y), White(0.10f * a), size.y * 0.5f, S(1));
     fg->PushClipRect(p, ImVec2(p.x + size.x - S(18), p.y + size.y));
     fg->AddText(Regular, S(14), ImVec2(p.x + S(18), p.y + (size.y - S(14)) * 0.5f - S(1)), White(0.95f * a), toast.c_str());
     fg->PopClipRect();
