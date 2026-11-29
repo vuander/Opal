@@ -77,6 +77,7 @@ add_executable(GlassPlayer WIN32
   src/spotify.cpp
   src/library.cpp
   src/media_controls.cpp
+  src/motion_blur.cpp
   src/app.manifest
   src/app.rc)
 
@@ -91,7 +92,7 @@ target_compile_options(GlassPlayer PRIVATE /utf-8 /W3 /EHsc /permissive- /Zc:__c
 
 target_link_libraries(GlassPlayer PRIVATE
   imgui
-  d3d11 dxgi dwmapi uxtheme winhttp ws2_32 bcrypt crypt32 windowscodecs
+  d3d11 dxgi d3dcompiler dwmapi uxtheme winhttp ws2_32 bcrypt crypt32 windowscodecs
   shlwapi shell32 ole32 oleaut32 propsys uuid version windowsapp psapi
   ${VLC_DIR}/libvlc.lib
   ${WV2_DIR}/x64/WebView2LoaderStatic.lib)

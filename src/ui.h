@@ -1,4 +1,6 @@
 #pragma once
+#include "motion_blur.h"
+
 #include <imgui.h>
 #include <cstdint>
 #include <string>
@@ -82,5 +84,12 @@ float TextTop(ImFont* font, float size, float cy);
 void Cover(ImDrawList* dl, ImTextureID tex, ImVec2 min, ImVec2 max, float rounding, float alpha = 1.f);
 
 // Smooth wheel scrolling: BeginChild(..., ImGuiWindowFlags_NoScrollWithMouse) then call this.
+// While the list moves, it also adds a motion blur region (see MotionBlur).
 void SmoothScroll(bool resetToTop = false);
+
+// Motion blur regions collected during the frame (cleared by BeginFrame).
+extern bool MotionBlurEnabled;
+void AddMotionBlur(ImVec2 min, ImVec2 max, ImVec2 moved);
+const std::vector<MotionBlur::Region>& MotionBlurRegions();
+void BeginFrame();
 }

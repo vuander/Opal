@@ -593,6 +593,21 @@ void Cover(ImDrawList* dl, ImTextureID tex, ImVec2 min, ImVec2 max, float roundi
     }
 }
 
+bool MotionBlurEnabled = true;
+static std::vector<MotionBlur::Region> g_blur;
+
+void BeginFrame() { g_blur.clear(); }
+const std::vector<MotionBlur::Region>& MotionBlurRegions() { return g_blur; }
+
+void AddMotionBlur(ImVec2 a, ImVec2 b, ImVec2 moved)
+{
+    if (!MotionBlurEnabled) return;
+    float len = std::sqrt(moved.x * moved.x + moved.y * moved.y);
+    if (len < S(2.5f)) return;  // slow motion stays perfectly sharp
+    float k = std::min(len * 0.5f, S(60)) / len;  // "180-degree shutter": streak = half the distance moved this frame
+    g_blur.push_back({ a.x, a.y, b.x, b.y, moved.x * k, moved.y * k });
+}
+
 struct ScrollState { float target = 0, last = 0; bool init = false; };
 static std::unordered_map<ImGuiID, ScrollState> g_scroll;
 
@@ -611,6 +626,12 @@ void SmoothScroll(bool resetToTop)
     float next = cur + (st.target - cur) * (1.f - std::exp(-io.DeltaTime * 16.f));
     if (std::fabs(st.target - next) < 0.5f) next = st.target;
     if (next != cur) ImGui::SetScrollY(next);
+    // Content moves opposite to the scroll: blur the visible list along that motion.
+    if (st.init)
+    {
+        ImVec2 wp = ImGui::GetWindowPos(), ws = ImGui::GetWindowSize();
+        AddMotionBlur(wp, ImVec2(wp.x + ws.x, wp.y + ws.y), ImVec2(0, st.last - next));
+    }
     st.last = next;
     st.init = true;
 }

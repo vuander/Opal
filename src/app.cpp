@@ -748,6 +748,8 @@ void App::OnDropFiles(std::vector<std::wstring> files) { ImportLocal(std::move(f
 void App::Frame()
 {
     Textures::BeginFrame();
+    UI::BeginFrame();
+    UI::MotionBlurEnabled = settings.motionBlur;
     { static int frames = 0; if (++frames == 240) LogMemory("running (4 s)"); }
     titleItems.clear();
     ImGuiIO& io = ImGui::GetIO();
@@ -1648,6 +1650,7 @@ void App::DrawSettings()
     SectionTitle("LOOK");
     save |= SettingRow("Ambient glow", "Soft light from the cover art behind the window", &settings.ambientGlow);
     save |= SettingRow("Transparent window", "Windows 11 acrylic behind Opal", &settings.transparency);
+    save |= SettingRow("Motion blur", "Lists blur slightly while they scroll fast, like a camera", &settings.motionBlur);
 
     SectionTitle("SPOTIFY");
     ImVec2 sp = ImGui::GetCursorScreenPos();

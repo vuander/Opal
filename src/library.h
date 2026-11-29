@@ -11,6 +11,7 @@ struct Settings
     bool ambientGlow = true;
     bool rememberVolume = true;
     bool transparency = true;     // Windows 11 acrylic behind the window
+    bool motionBlur = true;       // blur lists while they scroll fast
     float volume = 0.8f;
     std::string spotifyClientId;  // overrides config.json / env var when set
     int provider = 0;             // last used search source

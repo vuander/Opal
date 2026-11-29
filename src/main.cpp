@@ -1,5 +1,6 @@
 // Opal: a fast, smooth music player for Windows (Dear ImGui + DirectX 11 + libVLC).
 #include "app.h"
+#include "motion_blur.h"
 #include "tasks.h"
 #include "textures.h"
 #include "ui.h"
@@ -108,6 +109,7 @@ static void RenderFrame()
         g_swap->ResizeBuffers(0, g_resizeW, g_resizeH, DXGI_FORMAT_UNKNOWN, 0);
         g_resizeW = g_resizeH = 0;
         CreateRenderTarget();
+        MotionBlur::OnResize();
     }
     Ui::Drain();
     ImGui_ImplDX11_NewFrame();
@@ -117,9 +119,16 @@ static void RenderFrame()
     ImGui::Render();
     ImVec4 c = g_app.ClearColor();
     const float clear[4] = { c.x * c.w, c.y * c.w, c.z * c.w, c.w };
-    g_ctx->OMSetRenderTargets(1, &g_rtv, nullptr);
-    g_ctx->ClearRenderTargetView(g_rtv, clear);
+    // Something is moving fast: render offscreen, then blur those areas into the back buffer.
+    const auto& blur = UI::MotionBlurRegions();
+    DXGI_SWAP_CHAIN_DESC sd;
+    g_swap->GetDesc(&sd);
+    UINT w = sd.BufferDesc.Width, h = sd.BufferDesc.Height;
+    ID3D11RenderTargetView* target = MotionBlur::Target(g_rtv, w, h, !blur.empty());
+    g_ctx->OMSetRenderTargets(1, &target, nullptr);
+    g_ctx->ClearRenderTargetView(target, clear);
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+    if (target != g_rtv) MotionBlur::Resolve(g_ctx, g_rtv, w, h, blur);
     g_swap->Present(1, 0);  // vsync: smooth and light on the GPU
     g_inFrame = false;
 }
@@ -326,6 +335,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int)
 
     g_app.Init(g_hwnd, g_device);
     UI::InitShadows();
+    if (!MotionBlur::Init(g_device)) Log("Motion blur unavailable (shader compiler missing)");
     LogMemory("app init");
     g_ready = true;
     ShowWindow(g_hwnd, g_app.settings.maximized ? SW_SHOWMAXIMIZED : SW_SHOWDEFAULT);
@@ -368,6 +378,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int)
 
     g_ready = false;
     g_app.Shutdown();
+    MotionBlur::Shutdown();
     ImGui_ImplDX11_Shutdown();
     ImGui_ImplWin32_Shutdown();
     ImGui::DestroyContext();

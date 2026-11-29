@@ -22,6 +22,7 @@ Settings Settings::Load()
     s.ambientGlow = j.value("ambientGlow", s.ambientGlow);
     s.rememberVolume = j.value("rememberVolume", s.rememberVolume);
     s.transparency = j.value("transparency", s.transparency);
+    s.motionBlur = j.value("motionBlur", s.motionBlur);
     s.volume = j.value("volume", s.volume);
     s.spotifyClientId = j.value("spotifyClientId", s.spotifyClientId);
     s.provider = j.value("provider", s.provider);
@@ -35,7 +36,7 @@ void Settings::Save() const
 {
     json j = {
         {"autoplay", autoplay}, {"launchSpotify", launchSpotify}, {"ambientGlow", ambientGlow},
-        {"rememberVolume", rememberVolume}, {"transparency", transparency}, {"volume", volume},
+        {"rememberVolume", rememberVolume}, {"transparency", transparency}, {"motionBlur", motionBlur}, {"volume", volume},
         {"spotifyClientId", spotifyClientId}, {"provider", provider},
         {"windowW", windowW}, {"windowH", windowH}, {"maximized", maximized},
     };
