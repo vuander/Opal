@@ -241,9 +241,17 @@ void InitShadows()
     g_shadowTex = Textures::CreateStatic(kShadowN, kShadowN, px.data());
 }
 
-void Shadow(ImDrawList* dl, ImVec2 min, ImVec2 max, float blur, ImU32 col, ImVec2 off)
+void Shadow(ImDrawList* dl, ImVec2 min, ImVec2 max, float blur, ImU32 col, ImVec2 off, float rounding)
 {
     if (!g_shadowTex || (col >> IM_COL32_A_SHIFT) == 0) return;
+    if (rounding > 0)
+    {
+        // The shadow texture is a blurred square: pull it in by how far a rounded corner cuts in, and soften it
+        // by as much, so nothing dark shows past the corners.
+        float in = rounding * 0.3f;
+        min.x += in; min.y += in; max.x -= in; max.y -= in;
+        blur += in;
+    }
     blur = std::max(1.f, std::min({ blur, (max.x - min.x) * 0.5f, (max.y - min.y) * 0.5f }));
     min.x += off.x; max.x += off.x; min.y += off.y; max.y += off.y;
     // 9-slice: half the texture (blur margin + same inside) maps to 2*blur on screen
@@ -678,7 +686,7 @@ void MenuWindowBegin()
     float r = S(12);
     AddBackdrop(a, b, r, e);
     dl->PushClipRectFullScreen();
-    Shadow(dl, a, b, S(12), Col(0, 0, 0, 0.25f * e), ImVec2(0, S(4)));
+    Shadow(dl, a, b, S(12), Col(0, 0, 0, 0.25f * e), ImVec2(0, S(4)), r);
     dl->AddRectFilled(a, b, Col(0.10f, 0.10f, 0.13f, 0.60f * e), r);
     dl->AddRect(a, b, White(0.11f * e), r, S(1));
     dl->PopClipRect();

@@ -75,7 +75,8 @@ void TextEllipsis(ImFont* font, float size, const std::string& text, ImVec2 pos,
 float TextWidth(ImFont* font, float size, const std::string& text);
 void InitShadows();
 // Real soft (gaussian) drop shadow, drawn with a 9-slice texture.
-void Shadow(ImDrawList* dl, ImVec2 min, ImVec2 max, float blur, ImU32 col, ImVec2 offset = ImVec2(0, 0));
+// rounding: the shape's corner radius, so the shadow doesn't stick out as a dark square around rounded corners
+void Shadow(ImDrawList* dl, ImVec2 min, ImVec2 max, float blur, ImU32 col, ImVec2 offset = ImVec2(0, 0), float rounding = 0.f);
 // Frosted glass card: soft shadow, translucent fill, top highlight, hairline border.
 void Panel(ImDrawList* dl, ImVec2 min, ImVec2 max, float rounding, float strength = 1.f);
 // Draw an icon centered on its real glyph bounds (not the font line box).

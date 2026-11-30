@@ -1338,7 +1338,7 @@ void App::DrawPlaylistsTab(float w, float h)
     if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     float side = cs * cp;
     ImVec2 q0(c0.x + (cs - side) * 0.5f, c0.y + (cs - side) * 0.5f), q1(q0.x + side, q0.y + side);
-    Shadow(dl, q0, q1, S(12), Col(0, 0, 0, 0.25f), ImVec2(0, S(4)));
+    Shadow(dl, q0, q1, S(12), Col(0, 0, 0, 0.25f), ImVec2(0, S(4)), S(16));
     DrawPlaylistArt(dl, pl, q0, side, S(16));
     if (ch > 0.01f)
     {
@@ -1654,7 +1654,7 @@ void App::DrawNowPlaying(float x, float y, float w, float h)
         float k = 1.f - 0.06f * lyr;
         ImVec2 m((a0.x + a1.x) * 0.5f, (a0.y + a1.y) * 0.5f), hs((a1.x - a0.x) * 0.5f * k, (a1.y - a0.y) * 0.5f * k);
         ImVec2 c0(m.x - hs.x, m.y - hs.y), c1(m.x + hs.x, m.y + hs.y);
-        Shadow(dl, c0, c1, S(18), Col(0, 0, 0, 0.30f * coverA), ImVec2(0, S(6) + S(2) * lift));
+        Shadow(dl, c0, c1, S(18), Col(0, 0, 0, 0.30f * coverA), ImVec2(0, S(6) + S(2) * lift), S(26));
         ImTextureID prevTex = artPrev.empty() ? ImTextureID{} : Textures::Get(artPrev, 512);
         ImTextureID curTex = artShown.empty() ? ImTextureID{} : Textures::Get(artShown, 512);
         if (fade < 1.f) Cover(dl, prevTex, c0, c1, S(26), coverA);
@@ -1739,28 +1739,28 @@ void App::DrawNowPlaying(float x, float y, float w, float h)
 void App::DrawLyrics(ImVec2 a, ImVec2 b, float alpha)
 {
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    float W = b.x - a.x, H = b.y - a.y;
+    const ImVec2 pa = a, pb = b;  // the panel
     ImVec2 c((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
     auto message = [&](const char* msg) {
-        float tw = TextWidth(Regular, S(15), msg);
-        dl->AddText(Regular, S(15), ImVec2(c.x - tw * 0.5f, c.y - S(10)), White(0.5f * alpha), msg);
+        float tw = TextWidth(Semibold, S(15), msg);
+        dl->AddText(Semibold, S(15), ImVec2(c.x - tw * 0.5f, c.y - S(10)), White(0.55f * alpha), msg);
     };
     // Backdrop: the blurred cover, darkened so the text reads well (also fills the ambient light's center).
     if (ImTextureID blurred = artShown.empty() ? ImTextureID{} : Textures::GetBlurred(artShown))
         dl->AddImageRounded(ImTextureRef(blurred), a, b, ImVec2(0.1f, 0.1f), ImVec2(0.9f, 0.9f), White(alpha), S(26));
     dl->AddRectFilled(a, b, Col(0.04f, 0.04f, 0.06f, 0.45f * alpha), S(26));
     dl->AddRect(a, b, White(0.08f * alpha), S(26), S(1));
-    a.x += S(18); b.x -= S(18); a.y += S(10); b.y -= S(10);  // text padding inside the backdrop
-    W = b.x - a.x; H = b.y - a.y;
+    a.x += S(28); b.x -= S(28); a.y += S(14); b.y -= S(14);  // text area inside the panel
+    float W = b.x - a.x, H = b.y - a.y;
     if (!hasNow) { message("Nothing playing"); return; }
     if (lyricsLoading) { Spinner(c, S(10), S(2.5f)); return; }
     if (lyrics.instrumental) { message("Instrumental"); return; }
     if (!lyrics.found) { message("No lyrics found for this song"); return; }
 
-    // layout: each line word-wrapped and centered
-    ImFont* font = Semibold;
-    const float fs = S(19), lh = fs * 1.34f, gap = S(14);
-    struct Row { const char* s; const char* e; float w; };
+    // Layout: big bold lines, left-aligned and word-wrapped (like Apple Music).
+    ImFont* font = Bold;
+    const float fs = S(25), lh = fs * 1.22f, gap = S(16);
+    struct Row { const char* s; const char* e; };
     size_t n = lyrics.lines.size();
     std::vector<std::vector<Row>> rows(n);
     std::vector<float> lineY(n), lineH(n);
@@ -1773,9 +1773,9 @@ void App::DrawLyrics(ImVec2 a, ImVec2 b, float alpha)
         const char* e = s + text.size();
         while (s < e)
         {
-            const char* wrap = font->CalcWordWrapPosition(fs, s, e, W - S(16));
+            const char* wrap = font->CalcWordWrapPosition(fs, s, e, W);
             if (wrap <= s) wrap = s + 1;
-            rows[i].push_back({ s, wrap, font->CalcTextSizeA(fs, FLT_MAX, 0, s, wrap).x });
+            rows[i].push_back({ s, wrap });
             s = wrap;
             while (s < e && *s == ' ') s++;
         }
@@ -1785,21 +1785,21 @@ void App::DrawLyrics(ImVec2 a, ImVec2 b, float alpha)
     }
     float total = y;
 
+    auto off = settings.lyricsOffsets.find(this->now.Key());
+    int offset = off != settings.lyricsOffsets.end() ? off->second : 0;
     int cur = -1;
     if (lyrics.synced)
     {
-        auto off = settings.lyricsOffsets.find(this->now.Key());
-        int offset = off != settings.lyricsOffsets.end() ? off->second : 0;
         int64_t pos = PositionMs() - offset + 100;  // a hair early, so the line is lit as it's sung
         for (size_t i = 0; i < n && lyrics.lines[i].ms <= pos; i++) cur = (int)i;
     }
 
-    // scrolling: follow the current line; the wheel takes over for a few seconds
+    // Scrolling: keep the sung line in the upper third; the wheel takes over for a few seconds.
     ImGuiIO& io = ImGui::GetIO();
-    bool hovered = ImGui::IsMouseHoveringRect(a, b) && ImGui::IsWindowHovered();
+    bool panelHovered = ImGui::IsMouseHoveringRect(pa, pb) && ImGui::IsWindowHovered();
     double now = NowSeconds();
-    if (hovered && io.MouseWheel != 0) { lyricsManual -= io.MouseWheel * S(70); lyricsManualUntil = now + 4; }
-    float follow = cur >= 0 ? lineY[cur] + lineH[cur] * 0.5f - H * 0.38f : -H * 0.25f;
+    if (panelHovered && io.MouseWheel != 0) { lyricsManual -= io.MouseWheel * S(80); lyricsManualUntil = now + 4; }
+    float follow = cur >= 0 ? lineY[cur] - H * 0.30f : -H * 0.30f;
     float target;
     if (lyrics.synced)
     {
@@ -1809,61 +1809,69 @@ void App::DrawLyrics(ImVec2 a, ImVec2 b, float alpha)
     else
     {
         lyricsManual = std::clamp(lyricsManual, 0.f, std::max(0.f, total - H + S(40)));
-        target = lyricsManual - S(20);
+        target = lyricsManual - S(10);
     }
     if (lyricsSnap) { lyricsScroll = target; lyricsSnap = false; }
     lyricsScroll += (target - lyricsScroll) * (1.f - std::exp(-io.DeltaTime * 9.f));
 
-    // the sync buttons (bottom-right) take their clicks, not the line under them
-    ImVec2 cg1(b.x + S(10), b.y + S(4)), cg0(cg1.x - S(150), cg1.y - S(30));
-    bool overControls = lyrics.synced && ImGui::IsMouseHoveringRect(cg0, cg1);
+    // Sync pill geometry (top-right of the panel): its clicks aren't line clicks.
+    bool differs = lyrics.synced && lyrics.durationMs > 0 && this->now.durationMs > 0 && std::abs(lyrics.durationMs - this->now.durationMs) > 3000;
+    char label[32];
+    if (offset == 0) snprintf(label, sizeof label, "Sync");
+    else snprintf(label, sizeof label, "%+.2f s", offset / 1000.0);
+    const float ph = S(28), bw = S(28);
+    float lw = TextWidth(Semibold, S(11.5f), label) + S(8);
+    float pw = bw * 2 + lw;
+    ImVec2 g0(pb.x - S(14) - pw, pa.y + S(14)), g1(g0.x + pw, g0.y + ph);
+    bool overPill = lyrics.synced && ImGui::IsMouseHoveringRect(g0, g1);
+
     dl->PushClipRect(a, b, true);
     for (size_t i = 0; i < n; i++)
     {
         float ly = a.y + lineY[i] - lyricsScroll;
         if (ly + lineH[i] < a.y || ly > b.y) continue;
         bool isCur = (int)i == cur;
-        float base = !lyrics.synced ? 0.78f : isCur ? 1.f : (int)i < cur ? 0.30f : std::max(0.22f, 0.48f - 0.05f * (float)(i - cur - 1));
+        float base = !lyrics.synced ? 0.85f : isCur ? 1.f : (int)i < cur ? 0.26f : std::max(0.22f, 0.42f - 0.05f * (float)(i - cur - 1));
         float lit = Anim(ImGui::GetID((void*)(intptr_t)(i + 1)), base, 10.f);  // brightness glides between lines
-        // fade near the top and bottom edges
+        // fade near the top and bottom of the panel
         float cy = ly + lineH[i] * 0.5f;
-        float edge = std::clamp((cy - a.y) / S(56), 0.f, 1.f) * std::clamp((b.y - cy) / S(56), 0.f, 1.f);
-        ImVec2 r0(a.x, ly - gap * 0.5f), r1(b.x, ly + lineH[i] + gap * 0.5f);
-        bool hov = lyrics.synced && hovered && !overControls && ImGui::IsMouseHoveringRect(r0, r1);
+        float edge = std::clamp((cy - a.y) / S(60), 0.f, 1.f) * std::clamp((b.y - cy) / S(60), 0.f, 1.f);
+        ImVec2 r0(pa.x, ly - gap * 0.5f), r1(pb.x, ly + lineH[i] + gap * 0.5f);
+        bool hov = lyrics.synced && panelHovered && !overPill && ImGui::IsMouseHoveringRect(r0, r1);
         if (hov)
         {
-            lit = std::min(1.f, lit + 0.25f);
+            lit = std::min(1.f, lit + 0.2f);
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
             if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) { SeekTo(lyrics.lines[i].ms); lyricsManual = 0; lyricsManualUntil = 0; }
         }
         ImU32 col = White(lit * edge * alpha);
         for (size_t r = 0; r < rows[i].size(); r++)
-            dl->AddText(font, fs, ImVec2(std::round(c.x - rows[i][r].w * 0.5f), ly + r * lh), col, rows[i][r].s, rows[i][r].e);
+            dl->AddText(font, fs, ImVec2(a.x, ly + r * lh), col, rows[i][r].s, rows[i][r].e);
     }
     dl->PopClipRect();
+
     if (!lyrics.synced)
     {
         const char* hint = "Lyrics aren't synced for this song";
         float tw = TextWidth(Regular, S(11.5f), hint);
-        dl->AddText(Regular, S(11.5f), ImVec2(c.x - tw * 0.5f, b.y + S(14)), White(0.35f * alpha), hint);
+        dl->AddText(Regular, S(11.5f), ImVec2(c.x - tw * 0.5f, pb.y + S(4)), White(0.35f * alpha), hint);
         return;
     }
 
-    // Sync adjustment (remembered per song): [-]  +0.50 s  [+]   (keys [ and ])
-    auto off = settings.lyricsOffsets.find(this->now.Key());
-    int offset = off != settings.lyricsOffsets.end() ? off->second : 0;
-    char label[32];
-    if (offset == 0) snprintf(label, sizeof label, "In sync");
-    else snprintf(label, sizeof label, "%+.2f s", offset / 1000.0);
-    float bs = S(26), lw = std::max(TextWidth(Semibold, S(12), label), S(52)) + S(12);
-    float gw = bs * 2 + lw;
-    ImVec2 g0(b.x + S(18) - gw - S(8), b.y + S(10) - bs - S(6));  // bottom-right corner of the panel
-    dl->AddRectFilled(g0, ImVec2(g0.x + gw, g0.y + bs), Col(0, 0, 0, 0.30f * alpha), bs * 0.5f);
-    auto step = [&](const char* id, const char* icon, int delta, float x) {
+    // Sync pill: shows on hover; stays faintly visible when an offset is set or the versions differ.
+    float vis = Anim("##lyrsyncvis", panelHovered ? 1.f : (offset != 0 || differs) ? 0.45f : 0.f, 12.f) * alpha;
+    if (vis < 0.01f) return;
+    dl->AddRectFilled(g0, g1, Col(0.10f, 0.10f, 0.13f, 0.55f * vis), ph * 0.5f);
+    dl->AddRect(g0, g1, White(0.14f * vis), ph * 0.5f, S(1));
+    auto step = [&](const char* id, const char* glyph, int delta, float x) {
         ImGui::SetCursorScreenPos(ImVec2(x, g0.y));
-        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
-        bool clicked = IconButton(id, icon, bs, S(10), false, delta > 0 ? "Lyrics later  ( + )" : "Lyrics earlier  ( - )");
-        ImGui::PopStyleVar();
+        bool clicked = ImGui::InvisibleButton(id, ImVec2(bw, ph));
+        bool hv = ImGui::IsItemHovered();
+        float h = Anim(ImGui::GetItemID(), hv ? 1.f : 0.f, 18.f);
+        ImVec2 cc(x + bw * 0.5f, g0.y + ph * 0.5f);
+        if (h > 0.01f) dl->AddCircleFilled(cc, ph * 0.5f - S(3), White(0.12f * h * vis), 24);
+        Icon(dl, cc, S(9), White((0.7f + 0.3f * h) * vis), glyph);
+        if (hv) { ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); ImGui::SetTooltip(delta > 0 ? "Lyrics later  (+)" : "Lyrics earlier  (-)"); }
         if (clicked)
         {
             int& o = settings.lyricsOffsets[this->now.Key()];
@@ -1872,18 +1880,15 @@ void App::DrawLyrics(ImVec2 a, ImVec2 b, float alpha)
             settings.Save();
         }
     };
-    step("##lyrless", "\xEE\x9C\xB8", -250, g0.x);           // E738 minus
-    step("##lyrmore", ICON_ADD, 250, g0.x + bs + lw);
-    float tw = TextWidth(Semibold, S(12), label);
-    dl->AddText(Semibold, S(12), ImVec2(g0.x + bs + (lw - tw) * 0.5f, TextTop(Semibold, S(12), g0.y + bs * 0.5f)), White((offset ? 0.9f : 0.55f) * alpha), label);
-
-    // The song's version may not be the one the lyrics were timed on (video intro, different edit).
-    if (lyrics.durationMs > 0 && this->now.durationMs > 0 && std::abs(lyrics.durationMs - this->now.durationMs) > 3000 && offset == 0)
-    {
-        const char* hint = "This version differs from the lyrics' timing: adjust with \xE2\x88\x92 / +";
-        float hw = TextWidth(Regular, S(11.5f), hint);
-        dl->AddText(Regular, S(11.5f), ImVec2(c.x - hw * 0.5f, b.y + S(14)), White(0.4f * alpha), hint);
-    }
+    step("##lyrless", "\xEE\x9C\xB8", -250, g0.x);  // E738 minus
+    step("##lyrmore", ICON_ADD, 250, g1.x - bw);
+    float tw = TextWidth(Semibold, S(11.5f), label);
+    ImVec2 lp(g0.x + bw + (lw - tw) * 0.5f, TextTop(Semibold, S(11.5f), g0.y + ph * 0.5f));
+    dl->AddText(Semibold, S(11.5f), lp, White((offset ? 0.95f : 0.65f) * vis), label);
+    if (differs && offset == 0) dl->AddCircleFilled(ImVec2(lp.x + tw + S(4), lp.y + S(2)), S(2.5f), AccentCol(vis), 12);
+    if (ImGui::IsMouseHoveringRect(ImVec2(g0.x + bw, g0.y), ImVec2(g1.x - bw, g1.y)))
+        ImGui::SetTooltip(differs && offset == 0 ? "This version's length differs from the lyrics': nudge them with - / +"
+                                                 : "Lyrics timing for this song (- / +)");
 }
 
 void App::RefreshProfile()
@@ -2047,7 +2052,7 @@ static void ModalBackground()
     float alpha = ImGui::GetStyle().Alpha;
     AddBackdrop(a, b, r, alpha);
     dl->PushClipRectFullScreen();
-    Shadow(dl, a, b, S(20), Col(0, 0, 0, 0.28f * alpha), ImVec2(0, S(6)));
+    Shadow(dl, a, b, S(20), Col(0, 0, 0, 0.28f * alpha), ImVec2(0, S(6)), r);
     dl->AddRectFilled(a, b, Col(0.10f, 0.10f, 0.13f, 0.66f), r);
     dl->AddRect(a, b, White(0.10f), r, S(1));
     dl->PopClipRect();
@@ -2362,7 +2367,7 @@ void App::DrawToast()
     float slide = (1.f - EaseOut((float)(age / 0.25))) * S(16);
     ImVec2 p(vp->Pos.x + (vp->Size.x - size.x) * 0.5f, vp->Pos.y + vp->Size.y - size.y - S(26) + slide);
     AddBackdrop(p, ImVec2(p.x + size.x, p.y + size.y), size.y * 0.5f, a, fg);
-    Shadow(fg, p, ImVec2(p.x + size.x, p.y + size.y), S(10), Col(0, 0, 0, 0.22f * a), ImVec2(0, S(3)));
+    Shadow(fg, p, ImVec2(p.x + size.x, p.y + size.y), S(10), Col(0, 0, 0, 0.22f * a), ImVec2(0, S(3)), size.y * 0.5f);
     fg->AddRectFilled(p, ImVec2(p.x + size.x, p.y + size.y), toastError ? Col(0.45f, 0.13f, 0.13f, 0.72f * a) : Col(0.12f, 0.12f, 0.15f, 0.62f * a), size.y * 0.5f);
     fg->AddRect(p, ImVec2(p.x + size.x, p.y + size.y), White(0.10f * a), size.y * 0.5f, S(1));
     fg->PushClipRect(p, ImVec2(p.x + size.x - S(18), p.y + size.y));
