@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Opal VERSION 1.0.9 LANGUAGES CXX RC)  # the app version: shown in Settings, compared for updates
+project(Opal VERSION 1.1.0 LANGUAGES CXX RC)  # the app version: shown in Settings, compared for updates
 
 if(NOT MSVC)
   message(FATAL_ERROR "GlassPlayer builds with MSVC (Visual Studio Build Tools).")

@@ -157,6 +157,48 @@ void App::Toast(const std::string& msg, bool error)
     if (error) Log("UI error: " + msg);
 }
 
+void App::ToggleLike(const Track& t)
+{
+    auto& v = lib.Liked().tracks;
+    auto it = std::find(v.begin(), v.end(), t);
+    bool nowLiked = it == v.end();
+    if (nowLiked) v.insert(v.begin(), t);  // most recent first, like Spotify
+    else v.erase(it);
+    if (nowLiked) likedKeys.insert(t.Key()); else likedKeys.erase(t.Key());
+    likePopKey = t.Key();
+    likePopAt = NowSeconds();
+    MarkLibraryDirty();
+    Toast(nowLiked ? "Added to Liked songs" : "Removed from Liked songs");
+}
+
+// Heart toggle: outline / filled pink, with a springy pop and a ring when you like something.
+bool App::LikeButton(const char* id, const Track& t, ImVec2 c, float size)
+{
+    ImGui::SetCursorScreenPos(ImVec2(c.x - size * 0.5f, c.y - size * 0.5f));
+    bool clicked = ImGui::InvisibleButton(id, ImVec2(size, size));
+    bool hov = ImGui::IsItemHovered();
+    if (hov) { ImGui::SetMouseCursor(ImGuiMouseCursor_Hand); ImGui::SetTooltip(IsLiked(t) ? "Remove from Liked songs  (H)" : "Like  (H)"); }
+    if (clicked) ToggleLike(t);
+    bool liked = IsLiked(t);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    float h = Anim(ImGui::GetItemID(), hov ? 1.f : 0.f, 18.f);
+    float pop = 0;
+    if (likePopKey == t.Key())
+    {
+        float e = (float)(NowSeconds() - likePopAt);
+        pop = std::exp(-e / 0.16f) * std::sin(e * 26.f) * (liked ? 0.38f : 0.18f);  // damped wobble
+        if (liked && e < 0.45f)  // ring
+        {
+            float k = e / 0.45f;
+            dl->AddCircle(c, size * (0.3f + 0.45f * k), Col(1.f, 0.36f, 0.5f, 0.55f * (1 - k)), 32, S(2) * (1 - k) + S(0.5f));
+        }
+    }
+    float isz = size * 0.46f * (1 + pop) * (1 + 0.06f * h);
+    ImU32 col = liked ? Col(1.f, 0.36f, 0.50f, 1.f) : White(0.55f + 0.35f * h);
+    Icon(dl, c, isz, col, liked ? ICON_HEART_FILL : ICON_HEART);
+    return clicked;
+}
+
 void App::MarkLibraryDirty()
 {
     if (!libraryDirty) libraryDirtyAt = NowSeconds();
@@ -786,6 +828,8 @@ void App::Frame()
 {
     Textures::BeginFrame();
     UI::BeginFrame();
+    likedKeys.clear();
+    for (auto& lt : lib.Liked().tracks) likedKeys.insert(lt.Key());
     UI::MotionBlurEnabled = settings.motionBlur;
     if (settings.autoUpdate && nextUpdateCheck > 0 && NowSeconds() >= nextUpdateCheck)
     {
@@ -875,6 +919,7 @@ void App::HandleShortcuts()
     if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) SetShuffle(!lib.shuffle);
     if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_R, false)) CycleRepeat();
     if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_L, false)) lyricsOpen = !lyricsOpen;
+    if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_H, false) && hasNow) ToggleLike(now);
     if (lyricsOpen && hasNow && lyrics.synced)
     {
         // typed characters, so it works on any keyboard layout (AZERTY has no easy [ ])
@@ -1150,7 +1195,7 @@ void App::DrawQueueTab(float w, float h)
 
 void App::DeletePlaylist(int i)
 {
-    if (i < 0 || i >= (int)lib.playlists.size()) return;
+    if (i < 0 || i >= (int)lib.playlists.size() || lib.playlists[i].liked) return;
     RemovePlaylistCover(i);
     lib.playlists.erase(lib.playlists.begin() + i);
     if (openPlaylist == i) openPlaylist = -1;
@@ -1223,6 +1268,21 @@ void App::DrawPlaylistArt(ImDrawList* dl, const Playlist& pl, ImVec2 a0, float s
     if (!pl.cover.empty())
     {
         Cover(dl, Textures::Get(pl.cover, px), a0, a1, rounding);
+        return;
+    }
+    if (pl.liked)
+    {
+        int v0 = dl->VtxBuffer.Size;
+        dl->AddRectFilled(a0, a1, White(1.f), rounding);
+        ImVec4 c0(0.98f, 0.36f, 0.55f, 1), c1(0.47f, 0.33f, 0.98f, 1);  // pink -> violet, diagonal
+        for (int v = v0; v < dl->VtxBuffer.Size; v++)
+        {
+            ImDrawVert& vx = dl->VtxBuffer[v];
+            float k = std::clamp(((vx.pos.x - a0.x) + (vx.pos.y - a0.y)) / (2 * size), 0.f, 1.f);
+            ImU32 al = vx.col & IM_COL32_A_MASK;
+            vx.col = (ImGui::ColorConvertFloat4ToU32(ImVec4(c0.x + (c1.x - c0.x) * k, c0.y + (c1.y - c0.y) * k, c0.z + (c1.z - c0.z) * k, 1)) & ~IM_COL32_A_MASK) | al;
+        }
+        Icon(dl, ImVec2(a0.x + size * 0.5f, a0.y + size * 0.52f), size * 0.42f, White(1.f), ICON_HEART_FILL);
         return;
     }
     if (pl.tracks.size() >= 4)
@@ -1313,9 +1373,12 @@ void App::DrawPlaylistsTab(float w, float h)
                 UI::MenuSeparator();
                 if (UI::MenuItem("Change cover\xE2\x80\xA6", "\xEE\xA4\x9B")) PickPlaylistCover(i);
                 if (!pl.cover.empty() && UI::MenuItem("Remove cover", ICON_CLOSE)) RemovePlaylistCover(i);
-                if (UI::MenuItem("Rename", ICON_EDIT)) { openPlaylist = i; renaming = i; strncpy_s(renameBuf, pl.name.c_str(), _TRUNCATE); }
-                UI::MenuSeparator();
-                if (UI::MenuItem("Delete", ICON_DELETE, true)) deleteAt = i;
+                if (!pl.liked)
+                {
+                    if (UI::MenuItem("Rename", ICON_EDIT)) { openPlaylist = i; renaming = i; strncpy_s(renameBuf, pl.name.c_str(), _TRUNCATE); }
+                    UI::MenuSeparator();
+                    if (UI::MenuItem("Delete", ICON_DELETE, true)) deleteAt = i;
+                }
                 UI::EndMenu();
             }
             ImGui::PopID();
@@ -1389,9 +1452,12 @@ void App::DrawPlaylistsTab(float w, float h)
         if (UI::MenuItem("Add all to queue", ICON_LIST)) AddToQueue(pl.tracks, false);
         if (UI::MenuItem("Change cover\xE2\x80\xA6", "\xEE\xA4\x9B")) PickPlaylistCover(openPlaylist);
         if (!pl.cover.empty() && UI::MenuItem("Remove cover", ICON_CLOSE)) RemovePlaylistCover(openPlaylist);
-        if (UI::MenuItem("Rename", ICON_EDIT)) { renaming = openPlaylist; strncpy_s(renameBuf, pl.name.c_str(), _TRUNCATE); }
-        UI::MenuSeparator();
-        if (UI::MenuItem("Delete playlist", ICON_DELETE, true)) deleted = true;
+        if (!pl.liked)
+        {
+            if (UI::MenuItem("Rename", ICON_EDIT)) { renaming = openPlaylist; strncpy_s(renameBuf, pl.name.c_str(), _TRUNCATE); }
+            UI::MenuSeparator();
+            if (UI::MenuItem("Delete playlist", ICON_DELETE, true)) deleted = true;
+        }
         UI::EndMenu();
     }
     if (deleted) { DeletePlaylist(openPlaylist); return; }
@@ -1400,7 +1466,8 @@ void App::DrawPlaylistsTab(float w, float h)
     ImGui::SetCursorScreenPos(ImVec2(p.x, listTop));
     if (pl.tracks.empty())
     {
-        const char* msg = "Empty playlist. Right-click any song \xE2\x86\x92 Add to playlist.";
+        const char* msg = pl.liked ? "No liked songs yet. Click the heart next to a song to add it here."
+                                   : "Empty playlist. Right-click any song \xE2\x86\x92 Add to playlist.";
         float mw = TextWidth(Regular, S(14), msg);
         dl->AddText(Regular, S(14), ImVec2(p.x + (w - mw) * 0.5f, listTop + S(40)), White(0.5f), msg);
         return;
@@ -1476,7 +1543,8 @@ void App::DrawTrackList(const char* id, const std::vector<Track>& tracks, int co
                 }
             }
             float tx = a1.x + S(14) + nudge;
-            float durW = tr.durationMs > 0 ? S(54) : S(10);
+            bool likedRow = IsLiked(tr);
+            float durW = (tr.durationMs > 0 ? S(54) : S(10)) + (likedRow ? S(22) : 0);
             float textW = rw - (tx - rp.x) - durW - S(10);
             TextEllipsis(Semibold, S(14.5f), tr.title, ImVec2(tx, rp.y + S(11)), textW, isCurrent ? AccentCol(1.f) : White(0.95f));
             std::string sub = tr.artist;
@@ -1488,6 +1556,8 @@ void App::DrawTrackList(const char* id, const std::vector<Track>& tracks, int co
                 float dw = TextWidth(Regular, S(13), d);
                 dl->AddText(Regular, S(13), ImVec2(std::round(rp.x + rw - dw - S(14)), TextTop(Regular, S(13), rp.y + rowH * 0.5f)), White(0.45f + 0.25f * hv), d.c_str());
             }
+            if (likedRow)
+                Icon(dl, ImVec2(rp.x + rw - S(14) - (tr.durationMs > 0 ? S(44) : 0) - S(12), rp.y + rowH * 0.5f), S(11), Col(1.f, 0.36f, 0.5f, 0.9f), ICON_HEART_FILL);
 
             // queue: drag & drop reordering
             if (context == kQueue)
@@ -1568,10 +1638,12 @@ void App::TrackContextMenu(const Track& t, int index, int context)
         if (UI::MenuItem("Play next", ICON_NEXT)) AddToQueue({ t }, true);
         if (UI::MenuItem("Add to queue", ICON_LIST)) AddToQueue({ t }, false);
     }
+    if (IsLiked(t) ? UI::MenuItem("Remove from Liked songs", ICON_HEART_FILL) : UI::MenuItem("Like", ICON_HEART)) ToggleLike(t);
     if (UI::BeginSubMenu("Add to playlist", ICON_LIBRARY))
     {
         for (int i = 0; i < (int)lib.playlists.size(); i++)
         {
+            if (lib.playlists[i].liked) continue;
             ImGui::PushID(i);
             if (UI::MenuItem(lib.playlists[i].name.c_str(), ICON_MUSIC))
             {
@@ -1581,7 +1653,7 @@ void App::TrackContextMenu(const Track& t, int index, int context)
             }
             ImGui::PopID();
         }
-        if (!lib.playlists.empty()) UI::MenuSeparator();
+        if (lib.playlists.size() > 1) UI::MenuSeparator();
         if (UI::MenuItem("New playlist", ICON_ADD))
         {
             int i = NewPlaylist("", { t });
@@ -1681,7 +1753,8 @@ void App::DrawNowPlaying(float x, float y, float w, float h)
         dl->AddRectFilled(s0, s1, AccentCol(0.16f * e3), S(10));
         dl->AddText(Semibold, S(11), ImVec2(s0.x + S(8), TextTop(Semibold, S(11), (s0.y + s1.y) * 0.5f)), AccentCol(0.95f * e3), src.c_str());
     }
-    if (loading) Spinner(ImVec2(cx + tw * 0.5f + S(18), ty + S(13)), S(7), S(2));
+    if (hasNow) LikeButton("##likenow", now, ImVec2(cx + tw * 0.5f + S(26), ty + S(15) + (1 - e1) * S(10)), S(34));
+    if (loading) Spinner(ImVec2(cx + tw * 0.5f + S(58), ty + S(13)), S(7), S(2));
 
     // seek bar: shows the drag position while dragging and seeks ONCE on release
     float sy = ty + S(92);
@@ -2217,7 +2290,7 @@ void App::DrawSettings()
     static const char* keys[][2] = {
         { "Space", "Play / pause" }, { "Ctrl + \xE2\x86\x92 / \xE2\x86\x90", "Next / previous song" },
         { "\xE2\x86\x92 / \xE2\x86\x90", "Seek 5 s (Shift: 15 s)" }, { "\xE2\x86\x91 / \xE2\x86\x93", "Volume" },
-        { "M", "Mute" }, { "S", "Shuffle" }, { "R", "Repeat: queue / song / off" },
+        { "M", "Mute" }, { "H", "Like the current song" }, { "S", "Shuffle" }, { "R", "Repeat: queue / song / off" },
         { "Ctrl + F  or  /", "Search" }, { "Ctrl + L", "Import a link" }, { "Ctrl + O", "Add files" },
         { "Ctrl + 1 / 2 / 3", "Search / Queue / Playlists" }, { "Media keys", "Work even when Opal is in the background" },
     };

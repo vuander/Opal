@@ -9,6 +9,7 @@
 #include <imgui.h>
 
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 typedef struct HWND__* HWND;
@@ -75,6 +76,9 @@ private:
     void RemovePlaylistCover(int i);
     void DrawPlaylistArt(ImDrawList* dl, const Playlist& pl, ImVec2 a0, float size, float rounding);
     void MarkLibraryDirty();
+    void ToggleLike(const Track& t);
+    bool IsLiked(const Track& t) const { return likedKeys.count(t.Key()) > 0; }
+    bool LikeButton(const char* id, const Track& t, ImVec2 center, float size);
 
     // --- search & import
     void Search();
@@ -165,6 +169,9 @@ private:
 
     // overlays
     bool settingsOpen = false, importOpen = false;
+    std::unordered_set<std::string> likedKeys;  // rebuilt every frame from the Liked songs playlist
+    std::string likePopKey;                      // the heart that was just clicked (for its pop)
+    double likePopAt = -10;
     // updates, Discord-style: checked on a startup screen (installed right away if found), then
     // downloaded silently while running, with a "restart to update" pill when ready
     double nextUpdateCheck = 0;

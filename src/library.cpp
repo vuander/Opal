@@ -72,7 +72,7 @@ Library Library::Load()
     try
     {
         for (auto& p : j.value("playlists", json::array()))
-            l.playlists.push_back({ p.value("name", "Playlist"), p.value("tracks", std::vector<Track>{}), p.value("cover", "") });
+            l.playlists.push_back({ p.value("name", "Playlist"), p.value("tracks", std::vector<Track>{}), p.value("cover", ""), p.value("liked", false) });
         l.queue = j.value("queue", std::vector<Track>{});
         l.queueIndex = j.value("queueIndex", -1);
         l.shuffle = j.value("shuffle", false);
@@ -82,13 +82,17 @@ Library Library::Load()
         if (l.queueIndex >= (int)l.queue.size()) l.queueIndex = -1;
     }
     catch (const std::exception& e) { Log(std::string("library.json is damaged: ") + e.what()); }
+    // exactly one "Liked songs" playlist, first in the list
+    auto it = std::find_if(l.playlists.begin(), l.playlists.end(), [](const Playlist& p) { return p.liked; });
+    if (it == l.playlists.end()) l.playlists.insert(l.playlists.begin(), Playlist{ "Liked songs", {}, "", true });
+    else if (it != l.playlists.begin()) std::rotate(l.playlists.begin(), it, it + 1);
     return l;
 }
 
 void Library::Save() const
 {
     json pls = json::array();
-    for (auto& p : playlists) pls.push_back({ {"name", p.name}, {"tracks", p.tracks}, {"cover", p.cover} });
+    for (auto& p : playlists) pls.push_back({ {"name", p.name}, {"tracks", p.tracks}, {"cover", p.cover}, {"liked", p.liked} });
     json j = { {"playlists", pls}, {"queue", queue}, {"queueIndex", queueIndex}, {"shuffle", shuffle}, {"repeat", (int)repeat}, {"loopByDefault", true} };
     WriteFileAtomic(LibraryPath(), j.dump());
 }

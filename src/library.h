@@ -32,6 +32,7 @@ struct Playlist
     std::string name;
     std::vector<Track> tracks;
     std::string cover;  // custom cover image (copied into %AppData%\Opal\covers), empty = automatic mosaic
+    bool liked = false; // the built-in "Liked songs" playlist (always first, can't be deleted or renamed)
 };
 
 enum class RepeatMode { Off, All, One };
@@ -45,6 +46,7 @@ struct Library
     bool shuffle = false;
     RepeatMode repeat = RepeatMode::All;  // the queue starts over after the last song
 
+    Playlist& Liked() { return playlists.front(); }  // always present (Load makes sure)
     static Library Load();
     void Save() const;
 };

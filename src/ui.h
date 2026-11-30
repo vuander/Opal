@@ -36,6 +36,8 @@
 #define ICON_KEYBOARD    "\xEE\x9D\xA5"  // E765
 #define ICON_FILE        "\xEE\xA2\xA5"  // E8A5
 #define ICON_MIC         "\xEE\x9C\xA0"  // E720 (lyrics)
+#define ICON_HEART       "\xEE\x80\x86"  // E006
+#define ICON_HEART_FILL  "\xEE\x80\x8B"  // E00B
 
 namespace UI
 {
