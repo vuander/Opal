@@ -78,6 +78,7 @@ add_executable(GlassPlayer WIN32
   src/library.cpp
   src/media_controls.cpp
   src/motion_blur.cpp
+  src/lyrics.cpp
   src/app.manifest
   src/app.rc)
 

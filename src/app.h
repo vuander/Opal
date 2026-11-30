@@ -2,6 +2,7 @@
 #include "audio.h"
 #include "library.h"
 #include "media_controls.h"
+#include "lyrics.h"
 #include "providers.h"
 #include "spotify.h"
 
@@ -92,6 +93,7 @@ private:
     void DrawTrackList(const char* id, const std::vector<Track>& tracks, int context, float w, float h, double appearAt, bool resetScroll);
     void TrackContextMenu(const Track& t, int index, int context);
     void DrawNowPlaying(float x, float y, float w, float h);
+    void DrawLyrics(ImVec2 a, ImVec2 b, float alpha);
     void DrawSettings();
     void DrawImport();
     void DrawToast();
@@ -134,6 +136,14 @@ private:
     int consecutiveFailures = 0;
     AudioFx appliedFx;            // what the audio engine runs with (settings.fx is applied shortly after edits)
     double fxChangedAt = 0;
+    // lyrics (fetched for every song, shown in place of the cover)
+    bool lyricsOpen = false;
+    std::string lyricsKey;        // track the lyrics below belong to
+    bool lyricsLoading = false;
+    bool lyricsSnap = true;       // jump (don't glide) to the current line on the next frame
+    Lyrics::Result lyrics;
+    float lyricsScroll = 0, lyricsManual = 0;
+    double lyricsManualUntil = 0;
     bool retriedStream = false;  // one fresh resolve (via yt-dlp) after a VLC error
     void OnPlaybackError(const std::string& msg);
     void DrawSoundSettings();

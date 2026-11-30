@@ -855,6 +855,7 @@ void App::HandleShortcuts()
     }
     if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) SetShuffle(!lib.shuffle);
     if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_R, false)) CycleRepeat();
+    if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_L, false)) lyricsOpen = !lyricsOpen;
     if ((ctrl && ImGui::IsKeyPressed(ImGuiKey_F, false)) || ImGui::IsKeyPressed(ImGuiKey_Slash, false)) { tab = Tab::Search; focusSearch = true; }
     if (ctrl && ImGui::IsKeyPressed(ImGuiKey_L, false)) { importOpen = true; overlayOpenedAt = NowSeconds(); }
     if (ctrl && ImGui::IsKeyPressed(ImGuiKey_O, false)) PickFiles(false);
@@ -899,7 +900,7 @@ static void DrawAmbilight(ImDrawList* dl, ImVec2 a0, ImVec2 a1, const std::vecto
 {
     if (grid.size() != 256 || alpha <= 0.01f) return;
     const int N = 12;
-    float inset = S(6);
+    float inset = S(10);  // starts under the rounded corners (radius 26), so no gap shows there
     ImVec2 i0(a0.x + inset, a0.y + inset), i1(a1.x - inset, a1.y - inset);
     float w = i1.x - i0.x, h = i1.y - i0.y;
     auto col = [&](float u, float v, float a) { ImVec4 c = GridAt(grid, u, v); return ImGui::ColorConvertFloat4ToU32(ImVec4(c.x, c.y, c.z, a)); };
@@ -1564,20 +1565,47 @@ void App::DrawNowPlaying(float x, float y, float w, float h)
     ImVec2 a0(cx - side * 0.5f, top + (art - side) * 0.5f), a1(a0.x + side, a0.y + side);
     // two-layer shadow: wide accent-colored glow + tight dark contact shadow
     float lift = Anim("##artlift", playing ? 1.f : 0.f, 6.f);
-    // Ambient light around the cover (crossfades with the art, dims a little when paused)
-    float glow = Anim("##glow", settings.ambientGlow && hasNow ? 1.f : 0.f, 3.f) * (0.7f + 0.3f * lift);
+    // Lyrics: fetched in the background for every song so opening them is instant.
+    if (hasNow && lyricsKey != now.Key())
+    {
+        lyricsKey = now.Key();
+        lyricsLoading = true;
+        lyrics = {};
+        lyricsSnap = true;
+        lyricsManual = 0;
+        Track t = now;
+        Tasks::Run([this, t] {
+            auto r = Lyrics::Fetch(t);
+            Ui::Post([this, t, r] { if (lyricsKey == t.Key()) { lyrics = r; lyricsLoading = false; lyricsSnap = true; } });
+        });
+    }
+    float lyr = Anim("##lyricsview", lyricsOpen ? 1.f : 0.f, 10.f);
+    // Ambient light around the cover (crossfades with the art, dims a little when paused or showing lyrics)
+    float glow = Anim("##glow", settings.ambientGlow && hasNow ? 1.f : 0.f, 3.f) * (0.7f + 0.3f * lift) * (1.f - 0.3f * lyr);
     if (glow > 0.01f)
     {
+        // the light leaves the cover's edges, or the lyrics panel's edges while the lyrics are shown
+        ImVec2 p0(cx - colW * 0.5f, top), p1(cx + colW * 0.5f, top + art);
+        ImVec2 g0(a0.x + (p0.x - a0.x) * lyr, a0.y + (p0.y - a0.y) * lyr), g1(a1.x + (p1.x - a1.x) * lyr, a1.y + (p1.y - a1.y) * lyr);
         ImDrawList* bgl = ImGui::GetBackgroundDrawList();
         std::vector<ImVec4> grid;
-        if (fade < 1.f && Textures::ColorGrid(artPrev, grid)) DrawAmbilight(bgl, a0, a1, grid, glow * (1.f - fade));
-        if (Textures::ColorGrid(artShown, grid)) DrawAmbilight(bgl, a0, a1, grid, glow * fade);
+        if (fade < 1.f && Textures::ColorGrid(artPrev, grid)) DrawAmbilight(bgl, g0, g1, grid, glow * (1.f - fade));
+        if (Textures::ColorGrid(artShown, grid)) DrawAmbilight(bgl, g0, g1, grid, glow * fade);
     }
-    Shadow(dl, a0, a1, S(18), Col(0, 0, 0, 0.30f), ImVec2(0, S(6) + S(2) * lift));
-    ImTextureID prevTex = artPrev.empty() ? ImTextureID{} : Textures::Get(artPrev, 512);
-    ImTextureID curTex = artShown.empty() ? ImTextureID{} : Textures::Get(artShown, 512);
-    if (fade < 1.f) Cover(dl, prevTex, a0, a1, S(26), 1.f);
-    if (curTex || fade >= 1.f) Cover(dl, curTex, a0, a1, S(26), curTex ? fade : 1.f);
+    float coverA = 1.f - lyr;
+    if (coverA > 0.01f)
+    {
+        // the cover shrinks back a little as the lyrics come in
+        float k = 1.f - 0.06f * lyr;
+        ImVec2 m((a0.x + a1.x) * 0.5f, (a0.y + a1.y) * 0.5f), hs((a1.x - a0.x) * 0.5f * k, (a1.y - a0.y) * 0.5f * k);
+        ImVec2 c0(m.x - hs.x, m.y - hs.y), c1(m.x + hs.x, m.y + hs.y);
+        Shadow(dl, c0, c1, S(18), Col(0, 0, 0, 0.30f * coverA), ImVec2(0, S(6) + S(2) * lift));
+        ImTextureID prevTex = artPrev.empty() ? ImTextureID{} : Textures::Get(artPrev, 512);
+        ImTextureID curTex = artShown.empty() ? ImTextureID{} : Textures::Get(artShown, 512);
+        if (fade < 1.f) Cover(dl, prevTex, c0, c1, S(26), coverA);
+        if (curTex || fade >= 1.f) Cover(dl, curTex, c0, c1, S(26), (curTex ? fade : 1.f) * coverA);
+    }
+    if (lyr > 0.01f) DrawLyrics(ImVec2(cx - colW * 0.5f, top), ImVec2(cx + colW * 0.5f, top + art), lyr);
 
     float ty = top + art + S(26);
     std::string title = hasNow ? now.title : "Nothing playing";
@@ -1636,7 +1664,7 @@ void App::DrawNowPlaying(float x, float y, float w, float h)
     // volume
     float vy = by + play + S(22);
     float vw = S(150);
-    ImGui::SetCursorScreenPos(ImVec2(cx - (vw + S(40)) * 0.5f, vy));
+    ImGui::SetCursorScreenPos(ImVec2(cx - (vw + S(84)) * 0.5f, vy));
     if (IconButton("##mute", volume <= 0.001f ? ICON_MUTE : ICON_VOLUME, S(32), S(14), false, "Mute (M)"))
     {
         if (volume > 0) { volumeBeforeMute = volume; SetVolume(0); }
@@ -1646,6 +1674,119 @@ void App::DrawNowPlaying(float x, float y, float w, float h)
     ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, vy + S(6)));
     float v = volume;
     if (VolumeSlider("##volume", &v, vw)) SetVolume(v);
+    ImGui::SameLine(0, S(12));
+    ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, vy));
+    if (IconButton("##lyrics", ICON_MIC, S(32), S(14), lyricsOpen, "Lyrics (L)")) lyricsOpen = !lyricsOpen;
+}
+
+// Lyrics in place of the cover. Synced lyrics follow the song: the current line is lit and kept
+// near the upper third, the others dim with distance and fade at the edges. Click a line to jump there.
+void App::DrawLyrics(ImVec2 a, ImVec2 b, float alpha)
+{
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    float W = b.x - a.x, H = b.y - a.y;
+    ImVec2 c((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+    auto message = [&](const char* msg) {
+        float tw = TextWidth(Regular, S(15), msg);
+        dl->AddText(Regular, S(15), ImVec2(c.x - tw * 0.5f, c.y - S(10)), White(0.5f * alpha), msg);
+    };
+    // Backdrop: the blurred cover, darkened so the text reads well (also fills the ambient light's center).
+    if (ImTextureID blurred = artShown.empty() ? ImTextureID{} : Textures::GetBlurred(artShown))
+        dl->AddImageRounded(ImTextureRef(blurred), a, b, ImVec2(0.1f, 0.1f), ImVec2(0.9f, 0.9f), White(alpha), S(26));
+    dl->AddRectFilled(a, b, Col(0.04f, 0.04f, 0.06f, 0.45f * alpha), S(26));
+    dl->AddRect(a, b, White(0.08f * alpha), S(26), S(1));
+    a.x += S(18); b.x -= S(18); a.y += S(10); b.y -= S(10);  // text padding inside the backdrop
+    W = b.x - a.x; H = b.y - a.y;
+    if (!hasNow) { message("Nothing playing"); return; }
+    if (lyricsLoading) { Spinner(c, S(10), S(2.5f)); return; }
+    if (lyrics.instrumental) { message("Instrumental"); return; }
+    if (!lyrics.found) { message("No lyrics found for this song"); return; }
+
+    // layout: each line word-wrapped and centered
+    ImFont* font = Semibold;
+    const float fs = S(19), lh = fs * 1.34f, gap = S(14);
+    struct Row { const char* s; const char* e; float w; };
+    size_t n = lyrics.lines.size();
+    std::vector<std::vector<Row>> rows(n);
+    std::vector<float> lineY(n), lineH(n);
+    static const std::string note = "\xE2\x99\xAA";  // instrumental break in synced lyrics
+    float y = 0;
+    for (size_t i = 0; i < n; i++)
+    {
+        const std::string& text = lyrics.lines[i].text.empty() && lyrics.synced ? note : lyrics.lines[i].text;
+        const char* s = text.c_str();
+        const char* e = s + text.size();
+        while (s < e)
+        {
+            const char* wrap = font->CalcWordWrapPosition(fs, s, e, W - S(16));
+            if (wrap <= s) wrap = s + 1;
+            rows[i].push_back({ s, wrap, font->CalcTextSizeA(fs, FLT_MAX, 0, s, wrap).x });
+            s = wrap;
+            while (s < e && *s == ' ') s++;
+        }
+        lineY[i] = y;
+        lineH[i] = rows[i].empty() ? lh * 0.5f : rows[i].size() * lh;
+        y += lineH[i] + gap;
+    }
+    float total = y;
+
+    int cur = -1;
+    if (lyrics.synced)
+    {
+        int64_t pos = PositionMs() + 250;  // a hair early, so the line is lit as it's sung
+        for (size_t i = 0; i < n && lyrics.lines[i].ms <= pos; i++) cur = (int)i;
+    }
+
+    // scrolling: follow the current line; the wheel takes over for a few seconds
+    ImGuiIO& io = ImGui::GetIO();
+    bool hovered = ImGui::IsMouseHoveringRect(a, b) && ImGui::IsWindowHovered();
+    double now = NowSeconds();
+    if (hovered && io.MouseWheel != 0) { lyricsManual -= io.MouseWheel * S(70); lyricsManualUntil = now + 4; }
+    float follow = cur >= 0 ? lineY[cur] + lineH[cur] * 0.5f - H * 0.38f : -H * 0.25f;
+    float target;
+    if (lyrics.synced)
+    {
+        if (now > lyricsManualUntil) lyricsManual *= std::exp(-io.DeltaTime * 6.f);
+        target = follow + lyricsManual;
+    }
+    else
+    {
+        lyricsManual = std::clamp(lyricsManual, 0.f, std::max(0.f, total - H + S(40)));
+        target = lyricsManual - S(20);
+    }
+    if (lyricsSnap) { lyricsScroll = target; lyricsSnap = false; }
+    lyricsScroll += (target - lyricsScroll) * (1.f - std::exp(-io.DeltaTime * 9.f));
+
+    dl->PushClipRect(a, b, true);
+    for (size_t i = 0; i < n; i++)
+    {
+        float ly = a.y + lineY[i] - lyricsScroll;
+        if (ly + lineH[i] < a.y || ly > b.y) continue;
+        bool isCur = (int)i == cur;
+        float base = !lyrics.synced ? 0.78f : isCur ? 1.f : (int)i < cur ? 0.30f : std::max(0.22f, 0.48f - 0.05f * (float)(i - cur - 1));
+        float lit = Anim(ImGui::GetID((void*)(intptr_t)(i + 1)), base, 10.f);  // brightness glides between lines
+        // fade near the top and bottom edges
+        float cy = ly + lineH[i] * 0.5f;
+        float edge = std::clamp((cy - a.y) / S(56), 0.f, 1.f) * std::clamp((b.y - cy) / S(56), 0.f, 1.f);
+        ImVec2 r0(a.x, ly - gap * 0.5f), r1(b.x, ly + lineH[i] + gap * 0.5f);
+        bool hov = lyrics.synced && hovered && ImGui::IsMouseHoveringRect(r0, r1);
+        if (hov)
+        {
+            lit = std::min(1.f, lit + 0.25f);
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) { SeekTo(lyrics.lines[i].ms); lyricsManual = 0; lyricsManualUntil = 0; }
+        }
+        ImU32 col = White(lit * edge * alpha);
+        for (size_t r = 0; r < rows[i].size(); r++)
+            dl->AddText(font, fs, ImVec2(std::round(c.x - rows[i][r].w * 0.5f), ly + r * lh), col, rows[i][r].s, rows[i][r].e);
+    }
+    dl->PopClipRect();
+    if (!lyrics.synced)
+    {
+        const char* hint = "Lyrics aren't synced for this song";
+        float tw = TextWidth(Regular, S(11.5f), hint);
+        dl->AddText(Regular, S(11.5f), ImVec2(c.x - tw * 0.5f, b.y + S(14)), White(0.35f * alpha), hint);
+    }
 }
 
 void App::RefreshProfile()
