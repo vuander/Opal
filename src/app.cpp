@@ -482,9 +482,10 @@ void App::SetShuffle(bool on)
 
 void App::CycleRepeat()
 {
-    lib.repeat = lib.repeat == RepeatMode::Off ? RepeatMode::All : lib.repeat == RepeatMode::All ? RepeatMode::One : RepeatMode::Off;
+    // queue loop (default) -> this song -> off (stop after the last song)
+    lib.repeat = lib.repeat == RepeatMode::All ? RepeatMode::One : lib.repeat == RepeatMode::One ? RepeatMode::Off : RepeatMode::All;
     MarkLibraryDirty();
-    Toast(lib.repeat == RepeatMode::Off ? "Repeat off" : lib.repeat == RepeatMode::All ? "Repeat queue" : "Repeat this song");
+    Toast(lib.repeat == RepeatMode::Off ? "Repeat off: stops after the last song" : lib.repeat == RepeatMode::All ? "Repeat queue" : "Repeat this song");
 }
 
 int64_t App::PositionMs()
@@ -2216,7 +2217,7 @@ void App::DrawSettings()
     static const char* keys[][2] = {
         { "Space", "Play / pause" }, { "Ctrl + \xE2\x86\x92 / \xE2\x86\x90", "Next / previous song" },
         { "\xE2\x86\x92 / \xE2\x86\x90", "Seek 5 s (Shift: 15 s)" }, { "\xE2\x86\x91 / \xE2\x86\x93", "Volume" },
-        { "M", "Mute" }, { "S", "Shuffle" }, { "R", "Repeat: off / queue / song" },
+        { "M", "Mute" }, { "S", "Shuffle" }, { "R", "Repeat: queue / song / off" },
         { "Ctrl + F  or  /", "Search" }, { "Ctrl + L", "Import a link" }, { "Ctrl + O", "Add files" },
         { "Ctrl + 1 / 2 / 3", "Search / Queue / Playlists" }, { "Media keys", "Work even when Opal is in the background" },
     };

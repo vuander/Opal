@@ -43,7 +43,7 @@ struct Library
     std::vector<Track> queue;
     int queueIndex = -1;
     bool shuffle = false;
-    RepeatMode repeat = RepeatMode::Off;
+    RepeatMode repeat = RepeatMode::All;  // the queue starts over after the last song
 
     static Library Load();
     void Save() const;

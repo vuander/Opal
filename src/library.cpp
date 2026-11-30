@@ -76,7 +76,9 @@ Library Library::Load()
         l.queue = j.value("queue", std::vector<Track>{});
         l.queueIndex = j.value("queueIndex", -1);
         l.shuffle = j.value("shuffle", false);
-        l.repeat = (RepeatMode)std::clamp(j.value("repeat", 0), 0, 2);
+        l.repeat = (RepeatMode)std::clamp(j.value("repeat", 1), 0, 2);
+        // Looping the queue became the default: older libraries saved "off" without anyone choosing it.
+        if (!j.value("loopByDefault", false) && l.repeat == RepeatMode::Off) l.repeat = RepeatMode::All;
         if (l.queueIndex >= (int)l.queue.size()) l.queueIndex = -1;
     }
     catch (const std::exception& e) { Log(std::string("library.json is damaged: ") + e.what()); }
@@ -87,6 +89,6 @@ void Library::Save() const
 {
     json pls = json::array();
     for (auto& p : playlists) pls.push_back({ {"name", p.name}, {"tracks", p.tracks}, {"cover", p.cover} });
-    json j = { {"playlists", pls}, {"queue", queue}, {"queueIndex", queueIndex}, {"shuffle", shuffle}, {"repeat", (int)repeat} };
+    json j = { {"playlists", pls}, {"queue", queue}, {"queueIndex", queueIndex}, {"shuffle", shuffle}, {"repeat", (int)repeat}, {"loopByDefault", true} };
     WriteFileAtomic(LibraryPath(), j.dump());
 }
