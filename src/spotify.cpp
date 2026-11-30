@@ -12,6 +12,7 @@
 #include <WebView2.h>
 #include <WebView2EnvironmentOptions.h>
 
+#include <atomic>
 #include <chrono>
 #include <stdexcept>
 #include <thread>
@@ -372,20 +373,83 @@ std::vector<Track> Spotify::Search(const std::string& q)
 
 std::string Spotify::Resolve(const Track&) { throw std::runtime_error("Spotify tracks play through Spotify Connect."); }
 
-std::vector<Track> Spotify::Playlist(const std::string& id)
+// Public embed page (open.spotify.com/embed/playlist/<id>): the track list is in the page's __NEXT_DATA__ JSON.
+// Spotify restricts the Web API for apps in development mode; this works for any public playlist (first 100 songs).
+static std::vector<Track> EmbedPlaylist(const std::string& id, std::string* name)
 {
+    auto r = HttpGet("https://open.spotify.com/embed/playlist/" + id, { std::string("User-Agent: ") + kBrowserUserAgent }, 20000);
+    if (!r.ok()) throw std::runtime_error("Couldn't open that Spotify playlist (" + std::to_string(r.status) + ").");
+    const std::string tag = R"(<script id="__NEXT_DATA__" type="application/json">)";
+    size_t a = r.body.find(tag), b = a == std::string::npos ? a : r.body.find("</script>", a);
+    if (b == std::string::npos) throw std::runtime_error("Spotify changed its playlist page; this link can't be read.");
+    a += tag.size();
+    auto j = json::parse(r.body.substr(a, b - a));
+    const json& ent = j["props"]["pageProps"]["state"]["data"]["entity"];
+    // Emoji variation selectors (U+FE0F) have no glyph in our fonts and would show as "?"
+    if (name) *name = ReplaceAll(JStr(ent, "name"), "\xEF\xB8\x8F", "");
+    std::string cover;
+    if (ent.contains("coverArt") && ent["coverArt"].contains("sources") && !ent["coverArt"]["sources"].empty())
+        cover = JStr(ent["coverArt"]["sources"][0], "url");
+
     std::vector<Track> list;
-    std::string next = "/playlists/" + id + "/tracks?limit=100";
-    while (!next.empty() && list.size() < 500)
+    for (auto& t : ent.value("trackList", json::array()))
     {
-        auto r = Send("GET", next);
-        if (r.status != 200) throw std::runtime_error("Spotify wouldn't share that playlist with Opal. Playlists you own usually work.");
-        auto j = json::parse(r.body);
-        for (auto& it : j["items"])
-            if (it.contains("track") && it["track"].is_object()) try { list.push_back(ToTrack(it["track"])); } catch (...) {}
-        next = j.contains("next") && j["next"].is_string() ? ReplaceAll(j["next"].get<std::string>(), "https://api.spotify.com/v1", "") : "";
+        std::string uri = JStr(t, "uri");
+        if (uri.rfind("spotify:track:", 0) != 0) continue;
+        Track tr;
+        tr.id = uri.substr(14);
+        tr.title = ReplaceAll(JStr(t, "title"), "\xEF\xB8\x8F", "");
+        tr.artist = JStr(t, "subtitle");
+        tr.source = "Spotify";
+        tr.openUri = uri;
+        tr.durationMs = t.value("duration", 0);
+        tr.art = cover;
+        list.push_back(std::move(tr));
     }
+
+    // Each song's own cover from the public oEmbed endpoint, a few at a time (falls back to the playlist cover).
+    std::atomic<size_t> nextIndex{ 0 };
+    std::vector<std::thread> workers;
+    for (int w = 0; w < 6; w++)
+        workers.emplace_back([&] {
+            for (size_t i; (i = nextIndex++) < list.size();)
+            {
+                auto o = HttpGet("https://open.spotify.com/oembed?url=" + UrlEncode("https://open.spotify.com/track/" + list[i].id), {}, 8000);
+                if (!o.ok()) continue;
+                auto oj = json::parse(o.body, nullptr, false);
+                if (oj.is_object() && oj.contains("thumbnail_url") && oj["thumbnail_url"].is_string()) list[i].art = oj["thumbnail_url"].get<std::string>();
+            }
+        });
+    for (auto& t : workers) t.join();
     return list;
+}
+
+std::vector<Track> Spotify::Playlist(const std::string& id, std::string* name)
+{
+    if (Enabled() && SignedIn())
+    {
+        std::vector<Track> list;
+        std::string next = "/playlists/" + id + "/tracks?limit=100";
+        int status = 200;
+        while (!next.empty() && list.size() < 500)
+        {
+            auto r = Send("GET", next);
+            if (r.status != 200) { status = r.status; break; }
+            auto j = json::parse(r.body);
+            for (auto& it : j["items"])
+                if (it.contains("track") && it["track"].is_object()) try { list.push_back(ToTrack(it["track"])); } catch (...) {}
+            next = j.contains("next") && j["next"].is_string() ? ReplaceAll(j["next"].get<std::string>(), "https://api.spotify.com/v1", "") : "";
+        }
+        if (status == 200 && !list.empty())
+        {
+            if (name)
+                if (auto meta = Send("GET", "/playlists/" + id + "?fields=name"); meta.status == 200)
+                    *name = JStr(json::parse(meta.body), "name");
+            return list;
+        }
+        Log("Spotify API playlist read failed (" + std::to_string(status) + "), using the public page");
+    }
+    return EmbedPlaylist(id, name);
 }
 
 std::optional<Spotify::Profile> Spotify::GetProfile()

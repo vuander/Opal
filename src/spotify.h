@@ -65,7 +65,8 @@ public:
 
     struct Profile { std::string name, plan, country, image; };
     std::optional<Profile> GetProfile();
-    std::vector<Track> Playlist(const std::string& id);
+    // Tries the Web API, then Spotify's public embed page (works for any public playlist, no sign-in).
+    std::vector<Track> Playlist(const std::string& id, std::string* name = nullptr);
 
     // playback (blocking, worker thread)
     std::string Play(const std::string& uri);  // returns the device name

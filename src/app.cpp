@@ -658,9 +658,8 @@ void App::ImportFromLink(const std::string& raw)
                 std::string id;
                 while (pos < link.size() && isalnum((unsigned char)link[pos])) id += link[pos++];
                 if (id.empty()) throw std::runtime_error("That Spotify link doesn't look like a playlist.");
-                if (!spotify.Enabled()) throw std::runtime_error("Spotify needs a Client ID first (see Settings).");
-                tracks = spotify.Playlist(id);
-                name = "Spotify playlist";
+                tracks = spotify.Playlist(id, &name);  // public playlists import even without a Client ID
+                if (name.empty()) name = "Spotify playlist";
             }
             else if (IContains(link, "youtube.com") || IContains(link, "youtu.be") || IContains(link, "soundcloud.com"))
                 tracks = ImportLink(link, &name);

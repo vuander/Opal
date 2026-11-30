@@ -152,6 +152,8 @@ bool InstallDlpFolder()
     if (ec) { fs::remove_all(fresh, ec); return false; }
     fs::rename(fresh, DlpDir(), ec);
     if (ec) return false;
+    // The unpacked files keep the release date: stamp the install time, which the 5-day refresh goes by.
+    fs::last_write_time(DlpDir() / L"yt-dlp.exe", fs::file_time_type::clock::now(), ec);
     fs::remove_all(old, ec);
     Log("yt-dlp folder build installed");
     return true;
