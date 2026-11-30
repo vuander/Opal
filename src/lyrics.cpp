@@ -98,6 +98,7 @@ Lyrics::Result FromRecord(const json& r)
 {
     Lyrics::Result out;
     if (!r.is_object()) return out;
+    if (r.contains("duration") && r["duration"].is_number()) out.durationMs = (int)(r["duration"].get<double>() * 1000);
     if (r.value("instrumental", false)) { out.found = true; out.instrumental = true; return out; }
     auto synced = r.contains("syncedLyrics") && r["syncedLyrics"].is_string() ? r["syncedLyrics"].get<std::string>() : "";
     auto plain = r.contains("plainLyrics") && r["plainLyrics"].is_string() ? r["plainLyrics"].get<std::string>() : "";

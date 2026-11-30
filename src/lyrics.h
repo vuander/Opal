@@ -19,6 +19,7 @@ namespace Lyrics
         bool found = false;
         bool synced = false;
         bool instrumental = false;
+        int durationMs = 0;  // length of the version the lyrics were timed on (0 = unknown)
         std::vector<Line> lines;
     };
 

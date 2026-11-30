@@ -2,6 +2,7 @@
 #include "audio.h"
 #include "providers.h"
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -13,8 +14,10 @@ struct Settings
     bool rememberVolume = true;
     bool transparency = true;     // Windows 11 acrylic behind the window
     bool motionBlur = true;       // blur lists while they scroll fast
+    bool autoUpdate = true;       // check GitHub for new versions
     float volume = 0.8f;
     AudioFx fx;                   // equalizer and sound effects
+    std::map<std::string, int> lyricsOffsets;  // per song (track key): ms to delay (+) or advance (-) the lyrics
     std::string spotifyClientId;  // overrides config.json / env var when set
     int provider = 0;             // last used search source
     int windowW = 1180, windowH = 760;

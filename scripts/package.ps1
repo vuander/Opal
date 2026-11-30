@@ -1,8 +1,12 @@
 # Builds Opal in Release and packs it into dist/Opal-<version>-win64.zip (portable, no installer).
-# Usage: powershell -ExecutionPolicy Bypass -File scripts/package.ps1 [-Version 1.0.0] [-SkipBuild]
-param([string]$Version = "1.0.0", [switch]$SkipBuild)
+# Usage: powershell -ExecutionPolicy Bypass -File scripts/package.ps1 [-SkipBuild]
+# The version comes from project(Opal VERSION x.y.z) in CMakeLists.txt (the app compares it for updates).
+param([string]$Version = "", [switch]$SkipBuild)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+$cmakeVersion = [regex]::Match((Get-Content (Join-Path $root 'CMakeLists.txt') -Raw), 'project\(Opal VERSION ([0-9.]+)').Groups[1].Value
+if (-not $Version) { $Version = $cmakeVersion }
+if ($Version -ne $cmakeVersion) { throw "Version $Version doesn't match CMakeLists.txt ($cmakeVersion): the app would keep offering itself as an update." }
 $out = Join-Path $root 'build\Release'
 
 if (-not $SkipBuild) {

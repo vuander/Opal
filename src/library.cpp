@@ -23,12 +23,16 @@ Settings Settings::Load()
     s.rememberVolume = j.value("rememberVolume", s.rememberVolume);
     s.transparency = j.value("transparency", s.transparency);
     s.motionBlur = j.value("motionBlur", s.motionBlur);
+    s.autoUpdate = j.value("autoUpdate", s.autoUpdate);
     s.volume = j.value("volume", s.volume);
     s.spotifyClientId = j.value("spotifyClientId", s.spotifyClientId);
     s.provider = j.value("provider", s.provider);
     s.windowW = j.value("windowW", s.windowW);
     s.windowH = j.value("windowH", s.windowH);
     s.maximized = j.value("maximized", s.maximized);
+    if (auto o = j.find("lyricsOffsets"); o != j.end() && o->is_object())
+        for (auto& [k, v] : o->items())
+            if (v.is_number_integer()) s.lyricsOffsets[k] = std::clamp(v.get<int>(), -60000, 60000);
     if (auto f = j.find("sound"); f != j.end() && f->is_object())
     {
         AudioFx& x = s.fx;
@@ -48,9 +52,10 @@ void Settings::Save() const
 {
     json j = {
         {"autoplay", autoplay}, {"launchSpotify", launchSpotify}, {"ambilight", ambientGlow},
-        {"rememberVolume", rememberVolume}, {"transparency", transparency}, {"motionBlur", motionBlur}, {"volume", volume},
+        {"rememberVolume", rememberVolume}, {"transparency", transparency}, {"motionBlur", motionBlur}, {"autoUpdate", autoUpdate}, {"volume", volume},
         {"spotifyClientId", spotifyClientId}, {"provider", provider},
         {"windowW", windowW}, {"windowH", windowH}, {"maximized", maximized},
+        {"lyricsOffsets", lyricsOffsets},
         {"sound", {{"eqPreset", fx.eqPreset}, {"bass", fx.bass}, {"treble", fx.treble}, {"surround", fx.surround},
                    {"surroundAmount", fx.surroundAmount}, {"room", fx.room}, {"leveling", fx.leveling}, {"night", fx.night}}},
     };

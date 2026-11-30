@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(Opal LANGUAGES CXX RC)
+project(Opal VERSION 1.0.7 LANGUAGES CXX RC)  # the app version: shown in Settings, compared for updates
 
 if(NOT MSVC)
   message(FATAL_ERROR "GlassPlayer builds with MSVC (Visual Studio Build Tools).")
@@ -79,6 +79,7 @@ add_executable(GlassPlayer WIN32
   src/media_controls.cpp
   src/motion_blur.cpp
   src/lyrics.cpp
+  src/updater.cpp
   src/app.manifest
   src/app.rc)
 
@@ -88,7 +89,7 @@ target_include_directories(GlassPlayer PRIVATE
   ${VLC_DIR}/include
   ${WV2_DIR}/include)
 
-target_compile_definitions(GlassPlayer PRIVATE UNICODE _UNICODE NOMINMAX _CRT_SECURE_NO_WARNINGS)
+target_compile_definitions(GlassPlayer PRIVATE UNICODE _UNICODE NOMINMAX _CRT_SECURE_NO_WARNINGS OPAL_VERSION="${PROJECT_VERSION}")
 target_compile_options(GlassPlayer PRIVATE /utf-8 /W3 /EHsc /permissive- /Zc:__cplusplus /bigobj /MP)
 
 target_link_libraries(GlassPlayer PRIVATE

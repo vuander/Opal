@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,9 @@ inline HttpResponse HttpGet(const std::string& url, const std::vector<std::strin
 {
     return HttpRequest("GET", url, {}, headers, timeoutMs);
 }
+
+// GET for big files, reporting progress (bytes received, total from Content-Length or 0). Follows redirects.
+HttpResponse HttpDownload(const std::string& url, const std::function<void(size_t, size_t)>& onProgress, int timeoutMs = 60000);
 
 // GET that throws std::runtime_error when the request fails or the status isn't 2xx.
 std::string HttpGetOrThrow(const std::string& url, const std::vector<std::string>& headers = {});

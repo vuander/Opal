@@ -26,8 +26,8 @@ static HINTERNET Session()
     return s;
 }
 
-HttpResponse HttpRequest(const std::string& method, const std::string& url, const std::string& body,
-                         const std::vector<std::string>& headers, int timeoutMs)
+static HttpResponse Request(const std::string& method, const std::string& url, const std::string& body,
+                            const std::vector<std::string>& headers, int timeoutMs, const std::function<void(size_t, size_t)>* onProgress)
 {
     HttpResponse res;
     std::wstring wurl = Widen(url);
@@ -60,6 +60,15 @@ HttpResponse HttpRequest(const std::string& method, const std::string& url, cons
         WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
                             &status, &len, WINHTTP_NO_HEADER_INDEX);
         res.status = (int)status;
+        size_t total = 0;
+        if (onProgress)
+        {
+            wchar_t lenBuf[32];
+            DWORD lenSize = sizeof lenBuf;
+            if (WinHttpQueryHeaders(req, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX, lenBuf, &lenSize, WINHTTP_NO_HEADER_INDEX))
+                total = (size_t)_wcstoui64(lenBuf, nullptr, 10);
+            if (total) res.body.reserve(total);
+        }
         for (;;)
         {
             DWORD avail = 0;
@@ -69,6 +78,7 @@ HttpResponse HttpRequest(const std::string& method, const std::string& url, cons
             DWORD read = 0;
             if (!WinHttpReadData(req, res.body.data() + old, avail, &read)) { res.body.resize(old); break; }
             res.body.resize(old + read);
+            if (onProgress) (*onProgress)(res.body.size(), total);
         }
     }
     else
@@ -79,6 +89,17 @@ HttpResponse HttpRequest(const std::string& method, const std::string& url, cons
     WinHttpCloseHandle(req);
     WinHttpCloseHandle(con);
     return res;
+}
+
+HttpResponse HttpRequest(const std::string& method, const std::string& url, const std::string& body,
+                         const std::vector<std::string>& headers, int timeoutMs)
+{
+    return Request(method, url, body, headers, timeoutMs, nullptr);
+}
+
+HttpResponse HttpDownload(const std::string& url, const std::function<void(size_t, size_t)>& onProgress, int timeoutMs)
+{
+    return Request("GET", url, {}, {}, timeoutMs, &onProgress);
 }
 
 std::string HttpGetOrThrow(const std::string& url, const std::vector<std::string>& headers)

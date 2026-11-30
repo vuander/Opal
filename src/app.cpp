@@ -1,4 +1,5 @@
 #include "app.h"
+#include "updater.h"
 #include "tasks.h"
 #include "textures.h"
 #include "ui.h"
@@ -51,6 +52,15 @@ void App::Init(HWND h, ID3D11Device* device)
     audio.onEnded = [this] { OnEnded(); };
     audio.onError = [this](const std::string& m) { OnPlaybackError(m); };
     audio.onStarted = [this] { if (backend == Backend::Vlc) { loading = false; consecutiveFailures = 0; } };
+    // Discord-style updates: check right away behind a startup screen
+    canSelfUpdate = Updater::CanInstallHere();
+    if (settings.autoUpdate)
+    {
+        Updater::Check(false);
+        nextUpdateCheck = NowSeconds() + 6 * 3600;
+        splash = canSelfUpdate;
+        splashStart = NowSeconds();
+    }
     appliedFx = settings.fx;
     audio.SetEffects(appliedFx);  // before Init: the first libVLC instance is built with them
     audio.Init();
@@ -776,6 +786,13 @@ void App::Frame()
     Textures::BeginFrame();
     UI::BeginFrame();
     UI::MotionBlurEnabled = settings.motionBlur;
+    if (settings.autoUpdate && nextUpdateCheck > 0 && NowSeconds() >= nextUpdateCheck)
+    {
+        Updater::Check(false);
+        nextUpdateCheck = NowSeconds() + 6 * 3600;
+    }
+    // a new version found while running downloads quietly; the title bar offers the restart when it's ready
+    if (!splash && canSelfUpdate && Updater::GetState() == Updater::State::Available) Updater::Download();
     // Effects apply live; the settings file is written once the edit is finished.
     if (!(settings.fx == appliedFx)) { appliedFx = settings.fx; audio.SetEffects(appliedFx); }
     if (fxChangedAt > 0 && NowSeconds() - fxChangedAt > 0.4 && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) { fxChangedAt = 0; settings.Save(); }
@@ -826,6 +843,7 @@ void App::Frame()
 
     DrawSettings();
     DrawImport();
+    DrawSplash();
     DrawToast();
     ImGui::End();
 }
@@ -856,6 +874,18 @@ void App::HandleShortcuts()
     if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) SetShuffle(!lib.shuffle);
     if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_R, false)) CycleRepeat();
     if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_L, false)) lyricsOpen = !lyricsOpen;
+    if (lyricsOpen && hasNow && lyrics.synced)
+    {
+        // typed characters, so it works on any keyboard layout (AZERTY has no easy [ ])
+        int step = 0;
+        if (!ImGui::GetIO().WantTextInput)
+            for (ImWchar ch : ImGui::GetIO().InputQueueCharacters)
+            {
+                if (ch == '+' || ch == ']') step += 250;
+                if (ch == '-' || ch == '[') step -= 250;
+            }
+        if (step) { int& o = settings.lyricsOffsets[now.Key()]; o = std::clamp(o + step, -60000, 60000); if (!o) settings.lyricsOffsets.erase(now.Key()); settings.Save(); }
+    }
     if ((ctrl && ImGui::IsKeyPressed(ImGuiKey_F, false)) || ImGui::IsKeyPressed(ImGuiKey_Slash, false)) { tab = Tab::Search; focusSearch = true; }
     if (ctrl && ImGui::IsKeyPressed(ImGuiKey_L, false)) { importOpen = true; overlayOpenedAt = NowSeconds(); }
     if (ctrl && ImGui::IsKeyPressed(ImGuiKey_O, false)) PickFiles(false);
@@ -961,6 +991,31 @@ void App::DrawTitleBar()
     { ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax(); maxButton = ImVec4(a.x, a.y, b.x, b.y); }
     if (winButton("##close", ICON_CLOSE, true, false)) PostMessageW(hwnd, WM_CLOSE, 0, 0);
     RecordTitleItem();
+
+    // "Update" pill next to the settings button when a new version is out
+    auto ust = Updater::GetState();
+    bool readyPill = ust == Updater::State::Ready, githubPill = !canSelfUpdate && ust == Updater::State::Available;
+    if (readyPill || githubPill)
+    {
+        const char* label = readyPill ? "Restart to update" : "Update available";
+        float pw = TextWidth(Semibold, S(12), label) + S(26), ph = S(24);
+        ImVec2 p0(vp->Pos.x + vp->Size.x - bw * 3 - S(50) - pw, cy - ph * 0.5f);
+        ImGui::SetCursorScreenPos(p0);
+        bool clicked = ImGui::InvisibleButton("##updatepill", ImVec2(pw, ph));
+        float hv = Anim("##updatepillhv", ImGui::IsItemHovered() ? 1.f : 0.f, 16.f);
+        if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        RecordTitleItem();
+        ImVec2 p1(p0.x + pw, p0.y + ph);
+        dl->AddRectFilled(p0, p1, AccentCol(0.22f + 0.12f * hv), ph * 0.5f);
+        dl->AddRect(p0, p1, AccentCol(0.45f), ph * 0.5f, S(1));
+        dl->AddCircleFilled(ImVec2(p0.x + S(11), p0.y + ph * 0.5f), S(3), AccentCol(1.f), 12);
+        dl->AddText(Semibold, S(12), ImVec2(p0.x + S(19), TextTop(Semibold, S(12), p0.y + ph * 0.5f)), White(0.95f), label);
+        if (clicked)
+        {
+            if (readyPill) { settings.Save(); if (!Updater::Install(hwnd)) Toast("Couldn't start the update. Try again later.", true); }
+            else OpenInShell(Updater::GetRelease().pageUrl);
+        }
+    }
 
     ImGui::SetCursorScreenPos(ImVec2(vp->Pos.x + vp->Size.x - bw * 3 - S(42), 0));
     if (IconButton("##settings", ICON_SETTINGS, S(32), S(14), false, "Settings (Ctrl+,)"))
@@ -1733,7 +1788,9 @@ void App::DrawLyrics(ImVec2 a, ImVec2 b, float alpha)
     int cur = -1;
     if (lyrics.synced)
     {
-        int64_t pos = PositionMs() + 250;  // a hair early, so the line is lit as it's sung
+        auto off = settings.lyricsOffsets.find(this->now.Key());
+        int offset = off != settings.lyricsOffsets.end() ? off->second : 0;
+        int64_t pos = PositionMs() - offset + 100;  // a hair early, so the line is lit as it's sung
         for (size_t i = 0; i < n && lyrics.lines[i].ms <= pos; i++) cur = (int)i;
     }
 
@@ -1757,6 +1814,9 @@ void App::DrawLyrics(ImVec2 a, ImVec2 b, float alpha)
     if (lyricsSnap) { lyricsScroll = target; lyricsSnap = false; }
     lyricsScroll += (target - lyricsScroll) * (1.f - std::exp(-io.DeltaTime * 9.f));
 
+    // the sync buttons (bottom-right) take their clicks, not the line under them
+    ImVec2 cg1(b.x + S(10), b.y + S(4)), cg0(cg1.x - S(150), cg1.y - S(30));
+    bool overControls = lyrics.synced && ImGui::IsMouseHoveringRect(cg0, cg1);
     dl->PushClipRect(a, b, true);
     for (size_t i = 0; i < n; i++)
     {
@@ -1769,7 +1829,7 @@ void App::DrawLyrics(ImVec2 a, ImVec2 b, float alpha)
         float cy = ly + lineH[i] * 0.5f;
         float edge = std::clamp((cy - a.y) / S(56), 0.f, 1.f) * std::clamp((b.y - cy) / S(56), 0.f, 1.f);
         ImVec2 r0(a.x, ly - gap * 0.5f), r1(b.x, ly + lineH[i] + gap * 0.5f);
-        bool hov = lyrics.synced && hovered && ImGui::IsMouseHoveringRect(r0, r1);
+        bool hov = lyrics.synced && hovered && !overControls && ImGui::IsMouseHoveringRect(r0, r1);
         if (hov)
         {
             lit = std::min(1.f, lit + 0.25f);
@@ -1786,6 +1846,43 @@ void App::DrawLyrics(ImVec2 a, ImVec2 b, float alpha)
         const char* hint = "Lyrics aren't synced for this song";
         float tw = TextWidth(Regular, S(11.5f), hint);
         dl->AddText(Regular, S(11.5f), ImVec2(c.x - tw * 0.5f, b.y + S(14)), White(0.35f * alpha), hint);
+        return;
+    }
+
+    // Sync adjustment (remembered per song): [-]  +0.50 s  [+]   (keys [ and ])
+    auto off = settings.lyricsOffsets.find(this->now.Key());
+    int offset = off != settings.lyricsOffsets.end() ? off->second : 0;
+    char label[32];
+    if (offset == 0) snprintf(label, sizeof label, "In sync");
+    else snprintf(label, sizeof label, "%+.2f s", offset / 1000.0);
+    float bs = S(26), lw = std::max(TextWidth(Semibold, S(12), label), S(52)) + S(12);
+    float gw = bs * 2 + lw;
+    ImVec2 g0(b.x + S(18) - gw - S(8), b.y + S(10) - bs - S(6));  // bottom-right corner of the panel
+    dl->AddRectFilled(g0, ImVec2(g0.x + gw, g0.y + bs), Col(0, 0, 0, 0.30f * alpha), bs * 0.5f);
+    auto step = [&](const char* id, const char* icon, int delta, float x) {
+        ImGui::SetCursorScreenPos(ImVec2(x, g0.y));
+        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
+        bool clicked = IconButton(id, icon, bs, S(10), false, delta > 0 ? "Lyrics later  ( + )" : "Lyrics earlier  ( - )");
+        ImGui::PopStyleVar();
+        if (clicked)
+        {
+            int& o = settings.lyricsOffsets[this->now.Key()];
+            o = std::clamp(o + delta, -60000, 60000);
+            if (!o) settings.lyricsOffsets.erase(this->now.Key());
+            settings.Save();
+        }
+    };
+    step("##lyrless", "\xEE\x9C\xB8", -250, g0.x);           // E738 minus
+    step("##lyrmore", ICON_ADD, 250, g0.x + bs + lw);
+    float tw = TextWidth(Semibold, S(12), label);
+    dl->AddText(Semibold, S(12), ImVec2(g0.x + bs + (lw - tw) * 0.5f, TextTop(Semibold, S(12), g0.y + bs * 0.5f)), White((offset ? 0.9f : 0.55f) * alpha), label);
+
+    // The song's version may not be the one the lyrics were timed on (video intro, different edit).
+    if (lyrics.durationMs > 0 && this->now.durationMs > 0 && std::abs(lyrics.durationMs - this->now.durationMs) > 3000 && offset == 0)
+    {
+        const char* hint = "This version differs from the lyrics' timing: adjust with \xE2\x88\x92 / +";
+        float hw = TextWidth(Regular, S(11.5f), hint);
+        dl->AddText(Regular, S(11.5f), ImVec2(c.x - hw * 0.5f, b.y + S(14)), White(0.4f * alpha), hint);
     }
 }
 
@@ -2071,6 +2168,45 @@ void App::DrawSettings()
         save = true;
     }
 
+    SectionTitle("ABOUT");
+    {
+        ImVec2 ap = ImGui::GetCursorScreenPos();
+        float aw = ImGui::GetContentRegionAvail().x;
+        std::string ver = std::string("Opal ") + Updater::CurrentVersion();
+        dl->AddText(Semibold, S(15), ImVec2(ap.x, ap.y + S(4)), White(0.95f), ver.c_str());
+        std::string status;
+        switch (Updater::GetState())
+        {
+        case Updater::State::Checking: status = "Checking for updates\xE2\x80\xA6"; break;
+        case Updater::State::UpToDate: status = "You have the latest version"; break;
+        case Updater::State::Available: status = "Version " + Updater::GetRelease().version + " is available"; break;
+        case Updater::State::Downloading: status = "Downloading the update\xE2\x80\xA6"; break;
+        case Updater::State::Ready: status = "Update ready: restart to install it"; break;
+        case Updater::State::Failed: status = Updater::Error(); break;
+        default: status = "Updates come from GitHub"; break;
+        }
+        TextEllipsis(Regular, S(12.5f), status, ImVec2(ap.x, ap.y + S(26)), aw - S(170), White(0.5f));
+        ImGui::SetCursorScreenPos(ImVec2(ap.x + aw - S(160), ap.y + S(6)));
+        auto st = Updater::GetState();
+        if (st == Updater::State::Ready)
+        {
+            if (Button("Restart to update", true, S(160))) { settings.Save(); if (!Updater::Install(hwnd)) Toast("Couldn't start the update. Try again later.", true); }
+        }
+        else if (st == Updater::State::Available)
+        {
+            if (Button(canSelfUpdate ? "Download" : "Open GitHub", true, S(160)))
+            {
+                if (canSelfUpdate) Updater::Download();
+                else OpenInShell(Updater::GetRelease().pageUrl);
+            }
+        }
+        else if (Button("Check for updates", false, S(160)) && st != Updater::State::Checking && st != Updater::State::Downloading)
+            Updater::Check(true);
+        ImGui::SetCursorScreenPos(ImVec2(ap.x, ap.y + S(56)));
+        ImGui::Dummy(ImVec2(aw, 0));
+        save |= SettingRow("Check for updates automatically", "At launch, then every few hours", &settings.autoUpdate);
+    }
+
     SectionTitle("KEYBOARD SHORTCUTS");
     static const char* keys[][2] = {
         { "Space", "Play / pause" }, { "Ctrl + \xE2\x86\x92 / \xE2\x86\x90", "Next / previous song" },
@@ -2098,6 +2234,72 @@ void App::DrawSettings()
     ImGui::EndChild();
     if (save) settings.Save();
     ImGui::EndPopup();
+}
+
+// Startup screen (Discord-style): checks for an update; if there is one it downloads, installs and
+// restarts by itself. With no update (or no network) it fades into the app after a moment.
+void App::DrawSplash()
+{
+    if (!splash) return;
+    double now = NowSeconds(), t = now - splashStart;
+    auto st = Updater::GetState();
+    if (splashEnd == 0)
+    {
+        if (st == Updater::State::Available) Updater::Download();
+        else if (st == Updater::State::Ready && !splashInstalling)
+        {
+            splashInstalling = true;
+            settings.Save();
+            if (!Updater::Install(hwnd)) splashEnd = now;  // couldn't: just open the app
+        }
+        else if (st == Updater::State::Downloading || splashInstalling) {}
+        else if (st == Updater::State::Checking && t < 4.0) {}       // slow network: don't hold the app up for long
+        else if (t > 0.45) splashEnd = now;                           // up to date, offline, or failed
+    }
+    float alpha = splashEnd > 0 ? 1.f - (float)((now - splashEnd) / 0.35) : 1.f;
+    if (alpha <= 0.f) { splash = false; return; }
+
+    // a full-window layer above everything (below the title bar, so its buttons keep working)
+    ImGuiViewport* vp = ImGui::GetMainViewport();
+    float top = TitleBarHeight();
+    ImGui::SetNextWindowPos(ImVec2(vp->Pos.x, vp->Pos.y + top));
+    ImGui::SetNextWindowSize(ImVec2(vp->Size.x, vp->Size.y - top));
+    ImGui::SetNextWindowBgAlpha(0.f);
+    ImGui::SetNextWindowFocus();
+    ImGui::Begin("##splash", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                                      ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollWithMouse);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImVec2 a0 = ImGui::GetWindowPos(), a1(a0.x + ImGui::GetWindowSize().x, a0.y + ImGui::GetWindowSize().y);
+    dl->AddRectFilled(ImVec2(vp->Pos.x, vp->Pos.y), a1, Col(0.055f, 0.055f, 0.075f, alpha));
+    ImGui::InvisibleButton("##splashblock", ImGui::GetContentRegionAvail());  // swallow clicks meant for the app below
+
+    ImVec2 c((a0.x + a1.x) * 0.5f, (a0.y + a1.y) * 0.5f - S(30));
+    float pulse = 1.f + 0.04f * std::sin((float)t * 3.2f);
+    float logo = S(84) * pulse;
+    if (ImTextureID tex = Textures::AppIcon(128))
+        dl->AddImage(ImTextureRef(tex), ImVec2(c.x - logo * 0.5f, c.y - logo * 0.5f), ImVec2(c.x + logo * 0.5f, c.y + logo * 0.5f), ImVec2(0, 0), ImVec2(1, 1), White(alpha));
+
+    std::string status;
+    if (splashInstalling || st == Updater::State::Ready) status = "Installing update\xE2\x80\xA6";
+    else if (st == Updater::State::Downloading)
+        status = "Downloading update\xE2\x80\xA6 " + std::to_string((int)std::lround(Updater::Progress() * 100)) + " %";
+    else if (st == Updater::State::Checking || st == Updater::State::Available) status = "Checking for updates\xE2\x80\xA6";
+    else status = "Starting\xE2\x80\xA6";
+    float tw = TextWidth(Semibold, S(14), status);
+    float ty = c.y + S(66);
+    dl->AddText(Semibold, S(14), ImVec2(c.x - tw * 0.5f, ty), White(0.8f * alpha), status.c_str());
+    if (st == Updater::State::Downloading)
+    {
+        float bw = S(200), bh = S(4);
+        float f = Anim("##splashprog", Updater::Progress(), 10.f);
+        ImVec2 b0(c.x - bw * 0.5f, ty + S(30));
+        dl->AddRectFilled(b0, ImVec2(b0.x + bw, b0.y + bh), White(0.12f * alpha), bh);
+        dl->AddRectFilled(b0, ImVec2(b0.x + bw * f, b0.y + bh), AccentCol(alpha), bh);
+    }
+    std::string ver = std::string("v") + Updater::CurrentVersion();
+    float vw = TextWidth(Regular, S(11.5f), ver);
+    dl->AddText(Regular, S(11.5f), ImVec2(c.x - vw * 0.5f, a1.y - S(36)), White(0.3f * alpha), ver.c_str());
+    ImGui::End();
 }
 
 void App::DrawImport()

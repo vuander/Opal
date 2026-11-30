@@ -96,6 +96,7 @@ private:
     void DrawLyrics(ImVec2 a, ImVec2 b, float alpha);
     void DrawSettings();
     void DrawImport();
+    void DrawSplash();
     void DrawToast();
     void Toast(const std::string& msg, bool error = false);
     void RefreshProfile();
@@ -164,6 +165,11 @@ private:
 
     // overlays
     bool settingsOpen = false, importOpen = false;
+    // updates, Discord-style: checked on a startup screen (installed right away if found), then
+    // downloaded silently while running, with a "restart to update" pill when ready
+    double nextUpdateCheck = 0;
+    bool splash = false, splashInstalling = false, canSelfUpdate = true;
+    double splashStart = 0, splashEnd = 0;
     double overlayOpenedAt = 0;
     char importBuf[1024] = {};
     bool importing = false;
