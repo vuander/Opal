@@ -1,0 +1,6 @@
+1 ICON "../assets/opal.ico"
+
+// Manrope (SIL Open Font License 1.1, see assets/fonts/OFL.txt)
+101 RCDATA "../assets/fonts/Manrope-Regular.ttf"
+102 RCDATA "../assets/fonts/Manrope-SemiBold.ttf"
+103 RCDATA "../assets/fonts/Manrope-Bold.ttf"
